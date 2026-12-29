@@ -58,7 +58,7 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     // Commands are spaced out to avoid triggering HugoSMP's chat anti-spam.
     private static final int RETRY_TIMEOUT_TICKS = 140;
-    private static final long COMMAND_COOLDOWN_MS = 3500L;
+    private static final long COMMAND_COOLDOWN_MS = 1000L;
     private static long lastCommandTimeMs = 0L;
     private static String pendingChatCommand = null;
     private static int additionalQueueCommands = 0;
