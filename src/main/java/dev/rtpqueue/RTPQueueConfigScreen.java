@@ -3,11 +3,16 @@ package dev.rtpqueue;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
 public final class RTPQueueConfigScreen extends Screen {
+    private boolean waitingForToggleKey;
+    private boolean waitingForMenuKey;
+
     public RTPQueueConfigScreen() {
         super(Text.literal("RTPQueue"));
     }
@@ -15,26 +20,59 @@ public final class RTPQueueConfigScreen extends Screen {
     @Override
     protected void init() {
         int center = width / 2;
-        int top = height / 2 - 48;
+        int top = height / 2 - 60;
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Scan starten"), button -> {
-            RTPQueueClient.startFromMenu();
-        }).dimensions(center - 102, top, 100, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Scan " + (RTPQueueClient.isRunning() ? "stoppen" : "starten")),
+                button -> {
+                    if (RTPQueueClient.isRunning()) RTPQueueClient.stopFromMenu();
+                    else RTPQueueClient.startFromMenu();
+                    clearAndInit();
+                }).dimensions(center - 102, top, 204, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Scan stoppen"), button -> {
-            RTPQueueClient.stopFromMenu();
-        }).dimensions(center + 2, top, 100, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Scan-Taste: " + RTPQueueClient.toggleKeyText().getString()),
+                button -> {
+                    waitingForToggleKey = true;
+                    waitingForMenuKey = false;
+                    button.setMessage(Text.literal("Drücke eine Taste... (ESC = Abbrechen)"));
+                }).dimensions(center - 102, top + 26, 204, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Item-Index / Suche auswählen"),
+        addDrawableChild(ButtonWidget.builder(Text.literal("Menü-Taste: " + RTPQueueClient.menuKeyText().getString()),
+                button -> {
+                    waitingForMenuKey = true;
+                    waitingForToggleKey = false;
+                    button.setMessage(Text.literal("Drücke eine Taste... (ESC = Abbrechen)"));
+                }).dimensions(center - 102, top + 52, 204, 20).build());
+
+        addDrawableChild(ButtonWidget.builder(Text.literal("Item-Index / Suche / Favoriten"),
                 button -> client.setScreen(new ItemIndexScreen(this)))
-                .dimensions(center - 102, top + 28, 204, 20).build());
+                .dimensions(center - 102, top + 78, 204, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Spielerliste positionieren / Größe ändern"),
                 button -> client.setScreen(new OverlayEditorScreen(this)))
-                .dimensions(center - 102, top + 56, 204, 20).build());
+                .dimensions(center - 102, top + 104, 204, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Schließen"), button -> close())
-                .dimensions(center - 102, top + 84, 204, 20).build());
+                .dimensions(center - 102, top + 130, 204, 20).build());
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (waitingForToggleKey || waitingForMenuKey) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                waitingForToggleKey = false;
+                waitingForMenuKey = false;
+                clearAndInit();
+                return true;
+            }
+            InputUtil.Key key = InputUtil.fromKeyCode(keyCode, scanCode);
+            if (waitingForToggleKey) RTPQueueClient.setToggleKey(key);
+            else RTPQueueClient.setMenuKey(key);
+            waitingForToggleKey = false;
+            waitingForMenuKey = false;
+            clearAndInit();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
@@ -43,37 +81,29 @@ public final class RTPQueueConfigScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
 
         int center = width / 2;
-        int top = height / 2 - 82;
-
+        int top = height / 2 - 96;
         context.drawCenteredTextWithShadow(textRenderer, title, center, top, 0xFFFFFF);
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("Status: " + (RTPQueueClient.isRunning() ? "Scan läuft" : "Inaktiv")),
-                center, top + 18, RTPQueueClient.isRunning() ? 0x55FF55 : 0xAAAAAA);
-
+                Text.literal("Status: " + (RTPQueueClient.isRunning() ? "Scan läuft" : "Inaktiv")
+                        + " | Taste " + RTPQueueClient.toggleKeyText().getString() + " = An/Aus"),
+                center, top + 17, RTPQueueClient.isRunning() ? 0x55FF55 : 0xAAAAAA);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Ausgewählte Items: " + RTPQueueClient.selectedItems().size()),
-                center, top + 32, 0xFFFFFF);
-
-        context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("Tasten: Start " + RTPQueueClient.startKeyText().getString()
-                        + "  |  Stop " + RTPQueueClient.stopKeyText().getString()
-                        + "  |  Menü " + RTPQueueClient.menuKeyText().getString()),
-                center, top + 47, 0xAAAAAA);
+                center, top + 30, 0xFFFFFF);
 
         List<String> names = RTPQueueClient.scannedNames();
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal("Spieler in diesem Durchlauf: " + names.size()),
-                center, height / 2 + 88, 0xFFFFFF);
-
-        int shown = Math.min(5, names.size());
+                Text.literal("Spieler bisher gescannt: " + names.size()),
+                center, height / 2 + 104, 0xFFFFFF);
+        int shown = Math.min(8, names.size());
         for (int i = 0; i < shown; i++) {
             context.drawCenteredTextWithShadow(textRenderer, Text.literal(names.get(i)),
-                    center, height / 2 + 101 + i * 11, 0xAAAAAA);
+                    center, height / 2 + 116 + i * 10, 0xAAAAAA);
         }
         if (names.size() > shown) {
             context.drawCenteredTextWithShadow(textRenderer,
-                    Text.literal("... und " + (names.size() - shown) + " weitere"),
-                    center, height / 2 + 101 + shown * 11, 0x777777);
+                    Text.literal("... und " + (names.size() - shown) + " weitere (vollständige Liste im Overlay)"),
+                    center, height / 2 + 116 + shown * 10, 0x777777);
         }
     }
 }
