@@ -58,6 +58,8 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     // Commands are spaced out to avoid triggering HugoSMP's chat anti-spam.
     private static final int RETRY_TIMEOUT_TICKS = 140;
+    // Keep an opened /invsee visible for half a second before scanning/closing it.
+    private static final int INVSEE_DISPLAY_TICKS = 10;
     private static final long COMMAND_COOLDOWN_MS = 1000L;
     private static long lastCommandTimeMs = 0L;
     private static String pendingChatCommand = null;
@@ -114,7 +116,7 @@ public final class RTPQueueClient implements ClientModInitializer {
                 // /invsee opened a target inventory. Inspect it next tick.
                 waitingForInventory = false;
                 inventoryWasOpened = true;
-                waitTicks = 0;
+                waitTicks = INVSEE_DISPLAY_TICKS;
                 return;
             }
 
