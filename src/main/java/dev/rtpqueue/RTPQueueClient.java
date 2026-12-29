@@ -34,7 +34,8 @@ import java.util.stream.Collectors;
 public final class RTPQueueClient implements ClientModInitializer {
     private static final Pattern PLAYER_NAME = Pattern.compile("(?<![A-Za-z0-9_])[A-Za-z0-9_]{3,16}(?![A-Za-z0-9_])");
     private static final int YELLOW = 0xFFFF55;
-    private static KeyBinding startKey, stopKey, menuKey;
+    private static KeyBinding toggleKey, menuKey;
+    private static int invseePreviousSyncId = -1;
     private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
     private static final Set<Identifier> favoriteItems = new LinkedHashSet<>();
     private static final Path SETTINGS_FILE = FabricLoader.getInstance().getConfigDir().resolve("rtpqueue-items.properties");
@@ -48,10 +49,8 @@ public final class RTPQueueClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         loadItemSettings();
-        startKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.start",
+        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.toggle",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, KeyBinding.Category.MISC));
-        stopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.stop",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_P, KeyBinding.Category.MISC));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.menu",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyBinding.Category.MISC));
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> onGameMessage(message));
@@ -59,11 +58,13 @@ public final class RTPQueueClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((drawContext, tickCounter) -> renderOverlay(drawContext));
     }
 
-    private static final int RETRY_TIMEOUT_TICKS = 40;
+    private static final int RETRY_TIMEOUT_TICKS = 20;
 
     private static void onTick(MinecraftClient client) {
-        while (startKey.wasPressed()) start(client);
-        while (stopKey.wasPressed()) stop(client, "Scan manuell gestoppt.");
+        while (toggleKey.wasPressed()) {
+            if (running) stop(client, "Scan gestoppt.");
+            else start(client);
+        }
         while (menuKey.wasPressed()) if (client.currentScreen == null) client.setScreen(new RTPQueueConfigScreen());
         if (!running || client.player == null || client.world == null) return;
 
@@ -102,11 +103,12 @@ public final class RTPQueueClient implements ClientModInitializer {
                 return;
             }
 
-            if (handledMenuOpen && !currentOpponent.isEmpty()) {
+            if (handledMenuOpen && !currentOpponent.isEmpty()
+                    && client.player.currentScreenHandler.syncId != invseePreviousSyncId) {
                 // /invsee opened a target inventory. Inspect it next tick.
                 waitingForInventory = false;
                 inventoryWasOpened = true;
-                waitTicks = 1;
+                waitTicks = 0;
                 return;
             }
 
@@ -179,6 +181,7 @@ public final class RTPQueueClient implements ClientModInitializer {
             if (running && client.player != null) {
                 waitingForInventory = true;
                 queueMenuClicked = true;
+                invseePreviousSyncId = client.player.currentScreenHandler.syncId;
                 waitTicks = RETRY_TIMEOUT_TICKS;
                 client.player.networkHandler.sendChatCommand("invsee " + name);
             }
@@ -197,7 +200,7 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     private static void renderOverlay(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (!running || client.player == null || scannedNames.isEmpty()) return;
+        if (client.player == null || scannedNames.isEmpty()) return;
         int x = client.getWindow().getScaledWidth() / 2 + overlayOffsetX;
         int y = client.getWindow().getScaledHeight() / 2 + overlayOffsetY;
         drawPlayerList(context, x, y);
@@ -231,8 +234,9 @@ public final class RTPQueueClient implements ClientModInitializer {
     static void startFromMenu() { start(MinecraftClient.getInstance()); }
     static void stopFromMenu() { stop(MinecraftClient.getInstance(), "Scan manuell gestoppt."); }
     static boolean isRunning() { return running; }
-    static Text startKeyText() { return startKey.getBoundKeyLocalizedText(); }
-    static Text stopKeyText() { return stopKey.getBoundKeyLocalizedText(); }
+    static Text toggleKeyText() { return toggleKey.getBoundKeyLocalizedText(); }
+    static void setToggleKey(InputUtil.Key key) { toggleKey.setBoundKey(key); KeyBinding.updateKeysByCode(); MinecraftClient.getInstance().options.write(); }
+    static void setMenuKey(InputUtil.Key key) { menuKey.setBoundKey(key); KeyBinding.updateKeysByCode(); MinecraftClient.getInstance().options.write(); }
     static Text menuKeyText() { return menuKey.getBoundKeyLocalizedText(); }
     static Set<Identifier> selectedItems() { return selectedItems; }
     static Set<Identifier> favoriteItems() { return favoriteItems; }
