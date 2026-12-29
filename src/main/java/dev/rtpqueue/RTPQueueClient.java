@@ -35,6 +35,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static int invseePreviousSyncId = -1;
     private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
     private static final Set<Identifier> favoriteItems = new LinkedHashSet<>();
+    private static final java.util.Map<Identifier, Integer> minimumItemCounts = new java.util.LinkedHashMap<>();
     private static final Path SETTINGS_FILE = FabricLoader.getInstance().getConfigDir().resolve("rtpqueue-items.properties");
     private static final List<String> scannedNames = new ArrayList<>();
     private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked, awaitingOpponentUnavailable, restartQueued;
@@ -258,7 +259,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         for (var slot : client.player.currentScreenHandler.slots) {
             if (slot.inventory == client.player.getInventory()) continue;
             ItemStack stack = slot.getStack();
-            if (!stack.isEmpty() && selectedItems.contains(Registries.ITEM.getId(stack.getItem()))) return true;
+            if (!stack.isEmpty()) {\n                Identifier itemId = Registries.ITEM.getId(stack.getItem());\n                if (selectedItems.contains(itemId) && stack.getCount() >= getMinimumItemCount(itemId)) return true;\n            }
         }
         return false;
     }
@@ -310,7 +311,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     static void setMenuKey(InputUtil.Key key) { menuKey.setBoundKey(key); KeyBinding.updateKeysByCode(); MinecraftClient.getInstance().options.write(); }
     static Text menuKeyText() { return menuKey.getBoundKeyLocalizedText(); }
     static Set<Identifier> selectedItems() { return selectedItems; }
-    static Set<Identifier> favoriteItems() { return favoriteItems; }
+    static Set<Identifier> favoriteItems() { return favoriteItems; }\n\n    static int getMinimumItemCount(Identifier id) { return Math.max(1, minimumItemCounts.getOrDefault(id, 1)); }\n\n    static void changeMinimumItemCount(Identifier id, int delta) {\n        Item item = Registries.ITEM.get(id);\n        if (item == null || item.getDefaultStack().getMaxCount() <= 1) return;\n        int max = item.getDefaultStack().getMaxCount();\n        int next = Math.max(1, Math.min(max, getMinimumItemCount(id) + delta));\n        minimumItemCounts.put(id, next);\n        saveItemSettings();\n    }
 
     static void toggleSelectedItem(Identifier id) {
         if (!selectedItems.remove(id)) selectedItems.add(id);
@@ -327,7 +328,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         try {
             for (String line : Files.readAllLines(SETTINGS_FILE)) {
                 if (line.startsWith("selected=")) parseIds(line.substring(9), selectedItems);
-                else if (line.startsWith("favorites=")) parseIds(line.substring(10), favoriteItems);
+                else if (line.startsWith("favorites=")) parseIds(line.substring(10), favoriteItems);\n                else if (line.startsWith("minimums=")) parseMinimumCounts(line.substring(9));
             }
         } catch (IOException exception) {
             System.err.println("RTPQueue: Item-Einstellungen konnten nicht geladen werden: " + exception.getMessage());
@@ -342,7 +343,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         }
     }
 
-    private static void saveItemSettings() {
+    private static void parseMinimumCounts(String value) {\n        if (value.isBlank()) return;\n        for (String entry : value.split(",")) {\n            String[] parts = entry.split(":", 2);\n            if (parts.length != 2) continue;\n            Identifier id = Identifier.tryParse(parts[0].trim());\n            if (id == null || !Registries.ITEM.containsId(id)) continue;\n            try {\n                int count = Integer.parseInt(parts[1].trim());\n                int max = Registries.ITEM.get(id).getDefaultStack().getMaxCount();\n                if (max > 1) minimumItemCounts.put(id, Math.max(1, Math.min(max, count)));\n            } catch (NumberFormatException ignored) { }\n        }\n    }\n\n    private static void saveItemSettings() {
         try {
             Files.createDirectories(SETTINGS_FILE.getParent());
             String selected = selectedItems.stream().map(Identifier::toString).collect(Collectors.joining(","));
