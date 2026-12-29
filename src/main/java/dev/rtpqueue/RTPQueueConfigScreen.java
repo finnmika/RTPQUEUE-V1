@@ -48,12 +48,16 @@ public final class RTPQueueConfigScreen extends Screen {
                 button -> client.setScreen(new ItemIndexScreen(this)))
                 .dimensions(center - 102, top + 78, 204, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Spielerliste positionieren / Größe ändern"),
-                button -> client.setScreen(new OverlayEditorScreen(this)))
+        addDrawableChild(ButtonWidget.builder(Text.literal("Spieler-Blacklist verwalten"),
+                button -> client.setScreen(new PlayerBlacklistScreen(this)))
                 .dimensions(center - 102, top + 104, 204, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("Schließen"), button -> close())
+        addDrawableChild(ButtonWidget.builder(Text.literal("Spielerliste positionieren / Größe ändern"),
+                button -> client.setScreen(new OverlayEditorScreen(this)))
                 .dimensions(center - 102, top + 130, 204, 20).build());
+
+        addDrawableChild(ButtonWidget.builder(Text.literal("Schließen"), button -> close())
+                .dimensions(center - 102, top + 156, 204, 20).build());
     }
 
     @Override
