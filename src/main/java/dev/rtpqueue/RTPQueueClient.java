@@ -59,7 +59,11 @@ public final class RTPQueueClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((drawContext, tickCounter) -> renderOverlay(drawContext));
     }
 
-    private static final int RETRY_TIMEOUT_TICKS = 20;
+    // Commands are spaced out to avoid triggering HugoSMP's chat anti-spam.
+    private static final int RETRY_TIMEOUT_TICKS = 140;
+    private static final long COMMAND_COOLDOWN_MS = 3500L;
+    private static long lastCommandTimeMs = 0L;
+    private static String pendingChatCommand = null;
 
     private static void onTick(MinecraftClient client) {
         while (toggleKey.wasPressed()) {
@@ -67,7 +71,9 @@ public final class RTPQueueClient implements ClientModInitializer {
             else start(client);
         }
         while (menuKey.wasPressed()) if (client.currentScreen == null) client.setScreen(new RTPQueueConfigScreen());
-        if (!running || client.player == null || client.world == null) return;
+        if (client.player == null || client.world == null) return;
+        processPendingChatCommand(client);
+        if (!running) return;
 
         if (inventoryWasOpened) {
             if (waitTicks-- > 0) return;
@@ -164,7 +170,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         queueMenuClicked = false;
         currentOpponent = "";
         waitTicks = RETRY_TIMEOUT_TICKS;
-        client.player.networkHandler.sendChatCommand("rtpqueue");
+        queueChatCommand("rtpqueue");
     }
 
     private static void onGameMessage(Text message) {
@@ -188,15 +194,20 @@ public final class RTPQueueClient implements ClientModInitializer {
             return;
         }
         if (!running || !currentOpponent.isEmpty()) return;
-        Optional<String> yellowText = message.visit((style, content) -> {
-            if (style.getColor() != null && style.getColor().getRgb() == YELLOW) return Optional.of(content);
+        StringBuilder yellowText = new StringBuilder();
+        message.visit((style, part) -> {
+            if (style.getColor() != null && style.getColor().getRgb() == YELLOW) {
+                yellowText.append(part);
+            }
             return Optional.empty();
         }, Style.EMPTY);
-        if (yellowText.isEmpty()) return;
-        Matcher matcher = PLAYER_NAME.matcher(yellowText.get());
-        if (!matcher.find()) return;
-        String name = matcher.group();
-        if (name.equalsIgnoreCase("RTPQUEUE") || name.equalsIgnoreCase("Queue")) return;
+        Matcher matcher = PLAYER_NAME.matcher(yellowText);
+        String name = null;
+        while (matcher.find()) {
+            String candidate = matcher.group();
+            if (!isChatNoise(candidate)) name = candidate;
+        }
+        if (name == null) return;
         currentOpponent = name;
         if (!scannedNames.contains(name)) scannedNames.add(name);
         MinecraftClient client = MinecraftClient.getInstance();
@@ -206,9 +217,34 @@ public final class RTPQueueClient implements ClientModInitializer {
                 queueMenuClicked = true;
                 invseePreviousSyncId = client.player.currentScreenHandler.syncId;
                 waitTicks = RETRY_TIMEOUT_TICKS;
-                client.player.networkHandler.sendChatCommand("invsee " + name);
+                queueChatCommand("invsee " + name);
             }
         });
+    }
+
+    private static boolean isChatNoise(String value) {
+        return value.equalsIgnoreCase("RTPQUEUE")
+                || value.equalsIgnoreCase("Queue")
+                || value.equalsIgnoreCase("HugoSMP")
+                || value.equalsIgnoreCase("Gegner")
+                || value.equalsIgnoreCase("Dein")
+                || value.equalsIgnoreCase("Bitte")
+                || value.equalsIgnoreCase("joine")
+                || value.equalsIgnoreCase("erneut");
+    }
+
+    private static void queueChatCommand(String command) {
+        pendingChatCommand = command;
+    }
+
+    private static void processPendingChatCommand(MinecraftClient client) {
+        if (pendingChatCommand == null || client.player == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastCommandTimeMs < COMMAND_COOLDOWN_MS) return;
+        String command = pendingChatCommand;
+        pendingChatCommand = null;
+        client.player.networkHandler.sendChatCommand(command);
+        lastCommandTimeMs = now;
     }
 
     private static boolean containsSelectedItem(MinecraftClient client) {
@@ -224,8 +260,9 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static void renderOverlay(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || scannedNames.isEmpty()) return;
-        int x = client.getWindow().getScaledWidth() / 2 + overlayOffsetX;
-        int y = client.getWindow().getScaledHeight() / 2 + overlayOffsetY;
+        // Keep the list in the upper-left corner so it is always easy to spot.
+        int x = 8 + overlayOffsetX;
+        int y = 8 + overlayOffsetY;
         drawPlayerList(context, x, y);
     }
 
@@ -234,10 +271,15 @@ public final class RTPQueueClient implements ClientModInitializer {
         matrices.pushMatrix();
         matrices.translate((float) x, (float) y);
         matrices.scale(overlayScale, overlayScale);
-        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("RTPQueue"), 0, 0, 0xFFFF55, true);
+        var renderer = MinecraftClient.getInstance().textRenderer;
+        int maxWidth = renderer.getWidth("RTPQueue - " + scannedNames.size() + " Spieler");
+        for (String name : scannedNames) maxWidth = Math.max(maxWidth, renderer.getWidth(name));
+        int panelHeight = 8 + (scannedNames.size() + 1) * 10;
+        context.fill(0, 0, maxWidth + 12, panelHeight, 0xB8000000);
+        context.drawText(renderer, Text.literal("RTPQueue - " + scannedNames.size() + " Spieler"), 6, 4, 0xFFFF55, true);
         int row = 1;
         for (String name : scannedNames) {
-            context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal(name), 0, row++ * 10, 0xFFFFFF, true);
+            context.drawText(renderer, Text.literal(name), 6, 4 + row++ * 10, 0xFFFFFF, true);
         }
         matrices.popMatrix();
     }
