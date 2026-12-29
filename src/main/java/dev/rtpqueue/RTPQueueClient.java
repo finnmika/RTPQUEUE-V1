@@ -66,7 +66,8 @@ public final class RTPQueueClient implements ClientModInitializer {
             inventoryWasOpened = false;
             currentOpponent = "";
             waitingForInventory = true;
-            waitTicks = 8;
+            // Only wait one client tick before requesting the next queue entry.
+            waitTicks = 1;
             return;
         }
 
@@ -80,7 +81,8 @@ public final class RTPQueueClient implements ClientModInitializer {
                 && client.player.currentScreenHandler.syncId != 0) {
             waitingForInventory = false;
             inventoryWasOpened = true;
-            waitTicks = 2;
+            // Read the container on the next tick so the server has time to sync its slots.
+            waitTicks = 1;
         }
     }
 
