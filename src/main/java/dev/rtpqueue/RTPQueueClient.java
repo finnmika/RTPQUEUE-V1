@@ -1,6 +1,7 @@
 package dev.rtpqueue;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
@@ -25,12 +26,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
+import java.util.stream.Collectors;
 
 public final class RTPQueueClient implements ClientModInitializer {
     private static final Pattern PLAYER_NAME = Pattern.compile("(?<![A-Za-z0-9_])[A-Za-z0-9_]{3,16}(?![A-Za-z0-9_])");
     private static final int YELLOW = 0xFFFF55;
     private static KeyBinding startKey, stopKey, menuKey;
     private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
+    private static final Set<Identifier> favoriteItems = new LinkedHashSet<>();
+    private static final Path SETTINGS_FILE = FabricLoader.getInstance().getConfigDir().resolve("rtpqueue-items.properties");
     private static final List<String> scannedNames = new ArrayList<>();
     private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked;
     private static String currentOpponent = "";
@@ -40,6 +47,7 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        loadItemSettings();
         startKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.start",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, KeyBinding.Category.MISC));
         stopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.stop",
@@ -227,5 +235,48 @@ public final class RTPQueueClient implements ClientModInitializer {
     static Text stopKeyText() { return stopKey.getBoundKeyLocalizedText(); }
     static Text menuKeyText() { return menuKey.getBoundKeyLocalizedText(); }
     static Set<Identifier> selectedItems() { return selectedItems; }
+    static Set<Identifier> favoriteItems() { return favoriteItems; }
+
+    static void toggleSelectedItem(Identifier id) {
+        if (!selectedItems.remove(id)) selectedItems.add(id);
+        saveItemSettings();
+    }
+
+    static void toggleFavoriteItem(Identifier id) {
+        if (!favoriteItems.remove(id)) favoriteItems.add(id);
+        saveItemSettings();
+    }
+
+    private static void loadItemSettings() {
+        if (!Files.exists(SETTINGS_FILE)) return;
+        try {
+            for (String line : Files.readAllLines(SETTINGS_FILE)) {
+                if (line.startsWith("selected=")) parseIds(line.substring(9), selectedItems);
+                else if (line.startsWith("favorites=")) parseIds(line.substring(10), favoriteItems);
+            }
+        } catch (IOException exception) {
+            System.err.println("RTPQueue: Item-Einstellungen konnten nicht geladen werden: " + exception.getMessage());
+        }
+    }
+
+    private static void parseIds(String value, Set<Identifier> target) {
+        if (value.isBlank()) return;
+        for (String raw : value.split(",")) {
+            Identifier id = Identifier.tryParse(raw.trim());
+            if (id != null && Registries.ITEM.containsId(id)) target.add(id);
+        }
+    }
+
+    private static void saveItemSettings() {
+        try {
+            Files.createDirectories(SETTINGS_FILE.getParent());
+            String selected = selectedItems.stream().map(Identifier::toString).collect(Collectors.joining(","));
+            String favorites = favoriteItems.stream().map(Identifier::toString).collect(Collectors.joining(","));
+            Files.writeString(SETTINGS_FILE, "selected=" + selected + System.lineSeparator()
+                    + "favorites=" + favorites + System.lineSeparator());
+        } catch (IOException exception) {
+            System.err.println("RTPQueue: Item-Einstellungen konnten nicht gespeichert werden: " + exception.getMessage());
+        }
+    }
     static List<String> scannedNames() { return scannedNames; }
 }
