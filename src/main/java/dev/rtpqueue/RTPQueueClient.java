@@ -161,6 +161,12 @@ public final class RTPQueueClient implements ClientModInitializer {
         for (String name : scannedNames) context.drawText(client.textRenderer, Text.literal(name), x, y + row++ * 10, 0xFFFFFF, true);
     }
 
+    static void startFromMenu() { start(MinecraftClient.getInstance()); }
+    static void stopFromMenu() { stop(MinecraftClient.getInstance(), "Scan manuell gestoppt."); }
+    static boolean isRunning() { return running; }
+    static Text startKeyText() { return startKey.getBoundKeyLocalizedText(); }
+    static Text stopKeyText() { return stopKey.getBoundKeyLocalizedText(); }
+    static Text menuKeyText() { return menuKey.getBoundKeyLocalizedText(); }
     static Set<Identifier> selectedItems() { return selectedItems; }
     static List<String> scannedNames() { return scannedNames; }
 }
