@@ -141,6 +141,7 @@ public final class RTPQueueClient implements ClientModInitializer {
             return;
         }
         scannedNames.clear();
+        pendingChatCommand = null;
         currentOpponent = "";
         awaitingOpponentUnavailable = false;
         running = true;
@@ -154,6 +155,7 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     private static void stop(MinecraftClient client, String reason) {
         running = false;
+        pendingChatCommand = null;
         waitingForInventory = false;
         inventoryWasOpened = false;
         queueMenuClicked = false;
