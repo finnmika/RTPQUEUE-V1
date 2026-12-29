@@ -40,7 +40,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static final Set<Identifier> favoriteItems = new LinkedHashSet<>();
     private static final Path SETTINGS_FILE = FabricLoader.getInstance().getConfigDir().resolve("rtpqueue-items.properties");
     private static final List<String> scannedNames = new ArrayList<>();
-    private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked, awaitingOpponentUnavailable;
+    private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked, awaitingOpponentUnavailable, restartQueued;
     private static String currentOpponent = "";
     private static int waitTicks;
     private static int overlayOffsetX = 14, overlayOffsetY = 12;
@@ -54,6 +54,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.menu",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyBinding.Category.MISC));
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> onGameMessage(message));
+        ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> onGameMessage(message));
         ClientTickEvents.END_CLIENT_TICK.register(RTPQueueClient::onTick);
         HudRenderCallback.EVENT.register((drawContext, tickCounter) -> renderOverlay(drawContext));
     }
@@ -169,11 +170,19 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static void onGameMessage(Text message) {
         String plainMessage = message.getString();
         String unavailableMessage = "[HugoSMP] Dein 1vs1-RTP-Gegner ist nicht mehr verfügbar. Bitte joine erneut.";
-        if (awaitingOpponentUnavailable && plainMessage.contains(unavailableMessage)) {
+        if (awaitingOpponentUnavailable && !restartQueued && plainMessage.contains(unavailableMessage)) {
             MinecraftClient client = MinecraftClient.getInstance();
+            // The server can deliver this as a chat message or a game/system message.
+            // Claim the restart immediately so receiving it through both events cannot
+            // start two queue scans.
+            awaitingOpponentUnavailable = false;
+            restartQueued = true;
             client.execute(() -> {
-                if (awaitingOpponentUnavailable && client.player != null) {
+                if (restartQueued && client.player != null) {
+                    restartQueued = false;
                     start(client);
+                } else {
+                    restartQueued = false;
                 }
             });
             return;
