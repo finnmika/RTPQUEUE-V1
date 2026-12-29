@@ -184,6 +184,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     static void changeOverlayScale(float amount) {
         overlayScale = Math.max(0.5f, Math.min(2.5f, overlayScale + amount));
     }
+    static void resetOverlayScale() { overlayScale = 1.0f; }
     }
 
     static void startFromMenu() { start(MinecraftClient.getInstance()); }
