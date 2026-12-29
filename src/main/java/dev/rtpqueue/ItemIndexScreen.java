@@ -23,6 +23,7 @@ public final class ItemIndexScreen extends Screen {
     private TextFieldWidget searchField;
     private int page;
     private boolean favoritesOnly;
+    private Identifier countItem;
 
     public ItemIndexScreen(Screen parent) {
         super(Text.literal("RTPQueue - Item-Index"));
@@ -55,6 +56,12 @@ public final class ItemIndexScreen extends Screen {
                 .dimensions(center + 20, height - 30, 25, 20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Fertig"), button -> client.setScreen(parent))
                 .dimensions(center + 55, height - 30, 45, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("−"), button -> {
+            if (countItem != null) RTPQueueClient.changeMinimumItemCount(countItem, -1);
+        }).dimensions(center - 82, height - 58, 24, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("+"), button -> {
+            if (countItem != null) RTPQueueClient.changeMinimumItemCount(countItem, 1);
+        }).dimensions(center + 58, height - 58, 24, 20).build());
         refreshVisibleItems();
     }
 
@@ -100,6 +107,19 @@ public final class ItemIndexScreen extends Screen {
             }
         }
 
+        String countSetting = "Mindestmenge: ";
+        if (countItem == null) {
+            countSetting += "Item im Index auswählen";
+        } else {
+            Item countTarget = Registries.ITEM.get(countItem);
+            int maxCount = countTarget == null ? 1 : countTarget.getDefaultStack().getMaxCount();
+            countSetting += maxCount > 1
+                    ? RTPQueueClient.getMinimumItemCount(countItem) + " (− / +)"
+                    : "nicht stapelbar";
+        }
+        context.drawCenteredTextWithShadow(textRenderer, Text.literal(countSetting),
+                width / 2, height - 53, 0xFFFFFF);
+
         int pages = Math.max(1, (visibleItems.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Seite " + (page + 1) + " / " + pages
@@ -122,8 +142,10 @@ public final class ItemIndexScreen extends Screen {
             int index = page * PAGE_SIZE + row * columns + col;
             if (index < visibleItems.size()) {
                 Identifier id = Registries.ITEM.getId(visibleItems.get(index));
-                if (click.button() == 0) RTPQueueClient.toggleSelectedItem(id);
-                else RTPQueueClient.toggleFavoriteItem(id);
+                if (click.button() == 0) {
+                    RTPQueueClient.toggleSelectedItem(id);
+                    countItem = id;
+                } else RTPQueueClient.toggleFavoriteItem(id);
                 return true;
             }
         }
