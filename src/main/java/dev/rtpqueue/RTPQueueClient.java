@@ -61,6 +61,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static final long COMMAND_COOLDOWN_MS = 3500L;
     private static long lastCommandTimeMs = 0L;
     private static String pendingChatCommand = null;
+    private static int additionalQueueCommands = 0;
 
     private static void onTick(MinecraftClient client) {
         while (toggleKey.wasPressed()) {
@@ -86,7 +87,7 @@ public final class RTPQueueClient implements ClientModInitializer {
             client.player.closeHandledScreen();
             inventoryWasOpened = false;
             currentOpponent = "";
-            sendQueueCommand(client);
+            sendQueueCommandTwice(client);
             return;
         }
 
@@ -143,6 +144,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         }
         if (clearScannedNames) scannedNames.clear();
         pendingChatCommand = null;
+        additionalQueueCommands = 0;
         currentOpponent = "";
         awaitingOpponentUnavailable = false;
         running = true;
@@ -157,6 +159,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static void stop(MinecraftClient client, String reason) {
         running = false;
         pendingChatCommand = null;
+        additionalQueueCommands = 0;
         waitingForInventory = false;
         inventoryWasOpened = false;
         queueMenuClicked = false;
@@ -174,6 +177,13 @@ public final class RTPQueueClient implements ClientModInitializer {
         currentOpponent = "";
         waitTicks = RETRY_TIMEOUT_TICKS;
         queueChatCommand("rtpqueue");
+    }
+
+    // After an unsuccessful inventory scan, request the next queue entry twice.
+    // The normal command cooldown still spaces both commands apart.
+    private static void sendQueueCommandTwice(MinecraftClient client) {
+        sendQueueCommand(client);
+        additionalQueueCommands = 1;
     }
 
     private static void onGameMessage(Text message) {
@@ -223,9 +233,14 @@ public final class RTPQueueClient implements ClientModInitializer {
     }
 
     private static void processPendingChatCommand(MinecraftClient client) {
-        if (pendingChatCommand == null || client.player == null) return;
+        if (client.player == null) return;
         long now = System.currentTimeMillis();
         if (now - lastCommandTimeMs < COMMAND_COOLDOWN_MS) return;
+        if (pendingChatCommand == null && additionalQueueCommands > 0) {
+            pendingChatCommand = "rtpqueue";
+            additionalQueueCommands--;
+        }
+        if (pendingChatCommand == null) return;
         String command = pendingChatCommand;
         pendingChatCommand = null;
         client.player.networkHandler.sendChatCommand(command);
