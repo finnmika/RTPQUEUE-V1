@@ -39,6 +39,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static final java.util.Map<Identifier, Integer> minimumItemCounts = new java.util.LinkedHashMap<>();
     private static final Path SETTINGS_FILE = FabricLoader.getInstance().getConfigDir().resolve("rtpqueue-items.properties");
     private static final List<String> scannedNames = new ArrayList<>();
+    private static final Set<String> blacklistedNames = new LinkedHashSet<>();
     private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked, awaitingOpponentUnavailable, restartQueued;
     private static String currentOpponent = "";
     private static int waitTicks;
@@ -218,6 +219,16 @@ public final class RTPQueueClient implements ClientModInitializer {
         if (!opponentMatcher.find()) return;
         String name = opponentMatcher.group(1);
         final String detectedName = name;
+        if (isBlacklisted(detectedName)) {
+            MinecraftClient client = MinecraftClient.getInstance();
+            client.execute(() -> {
+                if (running && client.player != null && currentOpponent.isEmpty()) {
+                    client.player.sendMessage(Text.literal("RTPQueue: " + detectedName + " steht auf der Blacklist – übersprungen."), false);
+                    sendQueueCommand(client);
+                }
+            });
+            return;
+        }
         currentOpponent = detectedName;
         if (!scannedNames.contains(detectedName)) scannedNames.add(detectedName);
         MinecraftClient client = MinecraftClient.getInstance();
@@ -345,6 +356,7 @@ public final class RTPQueueClient implements ClientModInitializer {
                 if (line.startsWith("selected=")) parseIds(line.substring(9), selectedItems);
                 else if (line.startsWith("favorites=")) parseIds(line.substring(10), favoriteItems);
                 else if (line.startsWith("minimums=")) parseMinimumCounts(line.substring(9));
+                else if (line.startsWith("blacklist=")) parseBlacklist(line.substring(10));
             }
         } catch (IOException exception) {
             System.err.println("RTPQueue: Item-Einstellungen konnten nicht geladen werden: " + exception.getMessage());
@@ -357,6 +369,41 @@ public final class RTPQueueClient implements ClientModInitializer {
             Identifier id = Identifier.tryParse(raw.trim());
             if (id != null && Registries.ITEM.containsId(id)) target.add(id);
         }
+    }
+
+    private static void parseBlacklist(String value) {
+        if (value.isBlank()) return;
+        for (String name : value.split(",")) {
+            String normalized = normalizePlayerName(name);
+            if (normalized != null) blacklistedNames.add(normalized);
+        }
+    }
+
+    private static String normalizePlayerName(String name) {
+        if (name == null) return null;
+        String value = name.trim();
+        if (value.startsWith(".")) value = value.substring(1);
+        if (!value.matches("[A-Za-z0-9_]{3,16}")) return null;
+        return value.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    static Set<String> blacklistedNames() { return blacklistedNames; }
+
+    static boolean addBlacklistedName(String name) {
+        String normalized = normalizePlayerName(name);
+        if (normalized == null || !blacklistedNames.add(normalized)) return false;
+        saveItemSettings();
+        return true;
+    }
+
+    static void removeBlacklistedName(String name) {
+        String normalized = normalizePlayerName(name);
+        if (normalized != null && blacklistedNames.remove(normalized)) saveItemSettings();
+    }
+
+    static boolean isBlacklisted(String name) {
+        String normalized = normalizePlayerName(name);
+        return normalized != null && blacklistedNames.contains(normalized);
     }
 
     private static void parseMinimumCounts(String value) {
@@ -381,9 +428,11 @@ public final class RTPQueueClient implements ClientModInitializer {
             String favorites = favoriteItems.stream().map(Identifier::toString).collect(Collectors.joining(","));
             String minimums = minimumItemCounts.entrySet().stream()
                     .map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(","));
+            String blacklist = blacklistedNames.stream().collect(Collectors.joining(","));
             Files.writeString(SETTINGS_FILE, "selected=" + selected + System.lineSeparator()
                     + "favorites=" + favorites + System.lineSeparator()
-                    + "minimums=" + minimums + System.lineSeparator());
+                    + "minimums=" + minimums + System.lineSeparator()
+                    + "blacklist=" + blacklist + System.lineSeparator());
         } catch (IOException exception) {
             System.err.println("RTPQueue: Item-Einstellungen konnten nicht gespeichert werden: " + exception.getMessage());
         }
