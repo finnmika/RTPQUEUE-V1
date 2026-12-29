@@ -184,15 +184,15 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     static void drawPlayerList(DrawContext context, int x, int y) {
         var matrices = context.getMatrices();
-        matrices.push();
-        matrices.translate(x, y, 0);
-        matrices.scale(overlayScale, overlayScale, 1.0f);
+        matrices.pushMatrix();
+        matrices.translate((float) x, (float) y);
+        matrices.scale(overlayScale, overlayScale);
         context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("RTPQueue"), 0, 0, 0xFFFF55, true);
         int row = 1;
         for (String name : scannedNames) {
             context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal(name), 0, row++ * 10, 0xFFFFFF, true);
         }
-        matrices.pop();
+        matrices.popMatrix();
     }
 
     static int overlayX() { return overlayOffsetX; }
