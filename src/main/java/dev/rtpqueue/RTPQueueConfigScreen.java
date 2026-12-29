@@ -44,20 +44,27 @@ public final class RTPQueueConfigScreen extends Screen {
                     button.setMessage(Text.literal("Drücke eine Taste... (ESC = Abbrechen)"));
                 }).dimensions(center - 102, top + 52, 204, 20).build());
 
+        addDrawableChild(ButtonWidget.builder(Text.literal("−"),
+                button -> { RTPQueueClient.changeQueueCommandDelay(-1); clearAndInit(); })
+                .dimensions(center - 102, top + 78, 35, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("+"),
+                button -> { RTPQueueClient.changeQueueCommandDelay(1); clearAndInit(); })
+                .dimensions(center + 67, top + 78, 35, 20).build());
+
         addDrawableChild(ButtonWidget.builder(Text.literal("Item-Index / Suche / Favoriten"),
                 button -> client.setScreen(new ItemIndexScreen(this)))
-                .dimensions(center - 102, top + 78, 204, 20).build());
+                .dimensions(center - 102, top + 104, 204, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Spieler-Blacklist verwalten"),
                 button -> client.setScreen(new PlayerBlacklistScreen(this)))
-                .dimensions(center - 102, top + 104, 204, 20).build());
+                .dimensions(center - 102, top + 130, 204, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Spielerliste positionieren / Größe ändern"),
                 button -> client.setScreen(new OverlayEditorScreen(this)))
-                .dimensions(center - 102, top + 130, 204, 20).build());
+                .dimensions(center - 102, top + 156, 204, 20).build());
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Schließen"), button -> close())
-                .dimensions(center - 102, top + 156, 204, 20).build());
+                .dimensions(center - 102, top + 182, 204, 20).build());
     }
 
     @Override
@@ -95,6 +102,9 @@ public final class RTPQueueConfigScreen extends Screen {
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Ausgewählte Items: " + RTPQueueClient.selectedItems().size()),
                 center, top + 30, 0xFFFFFF);
+        context.drawCenteredTextWithShadow(textRenderer,
+                Text.literal(" /rtpqueue Delay: " + RTPQueueClient.queueCommandDelaySeconds() + " Sek. (− / +)"),
+                center, top + 86, 0xFFFF55);
 
         List<String> names = RTPQueueClient.scannedNames();
         context.drawCenteredTextWithShadow(textRenderer,
