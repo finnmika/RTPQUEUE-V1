@@ -11,6 +11,7 @@ import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.item.ItemStack;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.registry.Registries;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
@@ -31,7 +32,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static KeyBinding startKey, stopKey, menuKey;
     private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
     private static final List<String> scannedNames = new ArrayList<>();
-    private static boolean running, waitingForInventory, inventoryWasOpened;
+    private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked;
     private static String currentOpponent = "";
     private static int waitTicks;
     private static int overlayOffsetX = 14, overlayOffsetY = 12;
@@ -81,9 +82,25 @@ public final class RTPQueueClient implements ClientModInitializer {
 
         if (waitingForInventory && client.currentScreen instanceof HandledScreen<?>
                 && client.player.currentScreenHandler.syncId != 0) {
+            if (currentOpponent.isEmpty()) {
+                // The RTP queue menu is a chest GUI. Select its first list entry (slot 0)
+                // once, then wait for the server to provide the player name.
+                if (!queueMenuClicked) {
+                    client.interactionManager.clickSlot(
+                            client.player.currentScreenHandler.syncId,
+                            0,
+                            0,
+                            SlotActionType.PICKUP,
+                            client.player
+                    );
+                    queueMenuClicked = true;
+                }
+                return;
+            }
+
+            // A player inventory opened by invsee: inspect it on the next tick.
             waitingForInventory = false;
             inventoryWasOpened = true;
-            // Read the container on the next tick so the server has time to sync its slots.
             waitTicks = 1;
         }
     }
@@ -99,6 +116,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         running = true;
         waitingForInventory = true;
         inventoryWasOpened = false;
+        queueMenuClicked = false;
         waitTicks = 0;
         sendQueueCommand(client);
         client.player.sendMessage(Text.literal("RTPQueue: Scan gestartet."), false);
@@ -108,6 +126,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         running = false;
         waitingForInventory = false;
         inventoryWasOpened = false;
+        queueMenuClicked = false;
         currentOpponent = "";
         waitTicks = 0;
         if (client.player != null) client.player.sendMessage(Text.literal("RTPQueue: " + reason), false);
@@ -117,6 +136,8 @@ public final class RTPQueueClient implements ClientModInitializer {
         if (client.player == null || !running) return;
         waitingForInventory = true;
         inventoryWasOpened = false;
+        queueMenuClicked = false;
+        currentOpponent = "";
         waitTicks = 0;
         client.player.networkHandler.sendChatCommand("rtpqueue");
     }
