@@ -185,7 +185,6 @@ public final class RTPQueueClient implements ClientModInitializer {
         overlayScale = Math.max(0.5f, Math.min(2.5f, overlayScale + amount));
     }
     static void resetOverlayScale() { overlayScale = 1.0f; }
-    }
 
     static void startFromMenu() { start(MinecraftClient.getInstance()); }
     static void stopFromMenu() { stop(MinecraftClient.getInstance(), "Scan manuell gestoppt."); }
