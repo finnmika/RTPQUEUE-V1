@@ -63,7 +63,8 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static final int RETRY_TIMEOUT_TICKS = 140;
     // Keep an opened /invsee visible for half a second before scanning/closing it.
     private static final int INVSEE_DISPLAY_TICKS = 10;
-    private static final long COMMAND_COOLDOWN_MS = 1000L;
+    private static int queueCommandDelaySeconds = 1;
+    private static long queueCommandCooldownMs() { return queueCommandDelaySeconds * 1000L; }
     private static long lastCommandTimeMs = 0L;
     private static String pendingChatCommand = null;
     private static int additionalQueueCommands = 0;
@@ -252,7 +253,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         if (client.player == null) return;
         long now = System.currentTimeMillis();
         if (pendingChatCommand == null && additionalQueueCommands > 0
-                && now - lastCommandTimeMs >= COMMAND_COOLDOWN_MS) {
+                && now - lastCommandTimeMs >= queueCommandCooldownMs()) {
             pendingChatCommand = "rtpqueue";
             additionalQueueCommands--;
         }
@@ -261,7 +262,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         // The one-second anti-spam pause applies only to /rtpqueue.
         // /invsee is sent immediately and does not start or reset that pause.
         if ("rtpqueue".equalsIgnoreCase(command)
-                && now - lastCommandTimeMs < COMMAND_COOLDOWN_MS) return;
+                && now - lastCommandTimeMs < queueCommandCooldownMs()) return;
         pendingChatCommand = null;
         client.player.networkHandler.sendChatCommand(command);
         if ("rtpqueue".equalsIgnoreCase(command)) lastCommandTimeMs = now;
@@ -358,6 +359,10 @@ public final class RTPQueueClient implements ClientModInitializer {
                 else if (line.startsWith("favorites=")) parseIds(line.substring(10), favoriteItems);
                 else if (line.startsWith("minimums=")) parseMinimumCounts(line.substring(9));
                 else if (line.startsWith("blacklist=")) parseBlacklist(line.substring(10));
+                else if (line.startsWith("queueDelay=")) {
+                    try { queueCommandDelaySeconds = Math.max(0, Math.min(2, Integer.parseInt(line.substring(11).trim()))); }
+                    catch (NumberFormatException ignored) { queueCommandDelaySeconds = 1; }
+                }
             }
         } catch (IOException exception) {
             System.err.println("RTPQueue: Item-Einstellungen konnten nicht geladen werden: " + exception.getMessage());
@@ -389,6 +394,13 @@ public final class RTPQueueClient implements ClientModInitializer {
     }
 
     static Set<String> blacklistedNames() { return blacklistedNames; }
+
+    static int queueCommandDelaySeconds() { return queueCommandDelaySeconds; }
+
+    static void changeQueueCommandDelay(int delta) {
+        queueCommandDelaySeconds = Math.max(0, Math.min(2, queueCommandDelaySeconds + delta));
+        saveItemSettings();
+    }
 
     static boolean addBlacklistedName(String name) {
         String normalized = normalizePlayerName(name);
@@ -433,7 +445,8 @@ public final class RTPQueueClient implements ClientModInitializer {
             Files.writeString(SETTINGS_FILE, "selected=" + selected + System.lineSeparator()
                     + "favorites=" + favorites + System.lineSeparator()
                     + "minimums=" + minimums + System.lineSeparator()
-                    + "blacklist=" + blacklist + System.lineSeparator());
+                    + "blacklist=" + blacklist + System.lineSeparator()
+                    + "queueDelay=" + queueCommandDelaySeconds + System.lineSeparator());
         } catch (IOException exception) {
             System.err.println("RTPQueue: Item-Einstellungen konnten nicht gespeichert werden: " + exception.getMessage());
         }
