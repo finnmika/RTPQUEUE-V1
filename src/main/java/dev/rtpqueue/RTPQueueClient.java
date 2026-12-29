@@ -235,16 +235,20 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static void processPendingChatCommand(MinecraftClient client) {
         if (client.player == null) return;
         long now = System.currentTimeMillis();
-        if (now - lastCommandTimeMs < COMMAND_COOLDOWN_MS) return;
-        if (pendingChatCommand == null && additionalQueueCommands > 0) {
+        if (pendingChatCommand == null && additionalQueueCommands > 0
+                && now - lastCommandTimeMs >= COMMAND_COOLDOWN_MS) {
             pendingChatCommand = "rtpqueue";
             additionalQueueCommands--;
         }
         if (pendingChatCommand == null) return;
         String command = pendingChatCommand;
+        // The one-second anti-spam pause applies only to /rtpqueue.
+        // /invsee is sent immediately and does not start or reset that pause.
+        if ("rtpqueue".equalsIgnoreCase(command)
+                && now - lastCommandTimeMs < COMMAND_COOLDOWN_MS) return;
         pendingChatCommand = null;
         client.player.networkHandler.sendChatCommand(command);
-        lastCommandTimeMs = now;
+        if ("rtpqueue".equalsIgnoreCase(command)) lastCommandTimeMs = now;
     }
 
     private static boolean containsSelectedItem(MinecraftClient client) {
