@@ -3,6 +3,7 @@ package dev.rtpqueue;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
@@ -56,15 +57,15 @@ public final class RTPQueueConfigScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyInput input) {
         if (waitingForToggleKey || waitingForMenuKey) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
                 waitingForToggleKey = false;
                 waitingForMenuKey = false;
                 clearAndInit();
                 return true;
             }
-            InputUtil.Key key = InputUtil.fromKeyCode(keyCode, scanCode);
+            InputUtil.Key key = InputUtil.fromKeyCode(input);
             if (waitingForToggleKey) RTPQueueClient.setToggleKey(key);
             else RTPQueueClient.setMenuKey(key);
             waitingForToggleKey = false;
@@ -72,7 +73,7 @@ public final class RTPQueueConfigScreen extends Screen {
             clearAndInit();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(input);
     }
 
     @Override
