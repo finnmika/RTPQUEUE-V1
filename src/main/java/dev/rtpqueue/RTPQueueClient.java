@@ -30,7 +30,7 @@ import java.io.IOException;
 import java.util.stream.Collectors;
 
 public final class RTPQueueClient implements ClientModInitializer {
-    private static final Pattern OPPONENT_MESSAGE = Pattern.compile("(?i)GEGNER\\s+GEFUNDEN\\s*:\\s*([A-Za-z0-9_]{3,16})");
+    private static final Pattern OPPONENT_MESSAGE = Pattern.compile("(?i)GEGNER\\s+GEFUNDEN\\s*:\\s*(\\.?[A-Za-z0-9_]{3,16})");
     private static KeyBinding toggleKey, menuKey;
     private static int invseePreviousSyncId = -1;
     private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
