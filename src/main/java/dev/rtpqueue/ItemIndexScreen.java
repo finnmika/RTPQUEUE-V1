@@ -1,5 +1,6 @@
 package dev.rtpqueue;
 
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -62,8 +63,10 @@ public final class ItemIndexScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
+    public boolean mouseClicked(Click click, boolean doubled) {
+        if (click.button() == 0) {
+            double mouseX = click.x();
+            double mouseY = click.y();
             int columns = 9, cell = 20;
             int originX = width / 2 - (columns * cell) / 2, originY = 48;
             int col = (int) ((mouseX - originX) / cell), row = (int) ((mouseY - originY) / cell);
@@ -76,6 +79,6 @@ public final class ItemIndexScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 }
