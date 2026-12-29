@@ -41,17 +41,16 @@ public final class OverlayEditorScreen extends Screen {
         context.drawCenteredTextWithShadow(textRenderer,
                 Text.literal("Größe: " + Math.round(RTPQueueClient.overlayScale() * 100) + "%"),
                 width / 2, 48, 0xAAAAAA);
-        int x = width / 2 + RTPQueueClient.overlayX();
-        int y = height / 2 + RTPQueueClient.overlayY();
-        context.fill(x - 4, y - 4, x + 110, y + 75, 0x88303030);
+        int x = 8 + RTPQueueClient.overlayX();
+        int y = 8 + RTPQueueClient.overlayY();
         RTPQueueClient.drawPlayerList(context, x, y);
     }
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         if (click.button() == 0) {
-            int x = width / 2 + RTPQueueClient.overlayX();
-            int y = height / 2 + RTPQueueClient.overlayY();
+            int x = 8 + RTPQueueClient.overlayX();
+            int y = 8 + RTPQueueClient.overlayY();
             if (click.x() >= x - 5 && click.x() <= x + 120 && click.y() >= y - 5 && click.y() <= y + 90) {
                 dragging = true;
                 return true;
@@ -64,8 +63,8 @@ public final class OverlayEditorScreen extends Screen {
     public boolean mouseDragged(Click click, double deltaX, double deltaY) {
         if (dragging && click.button() == 0) {
             RTPQueueClient.setOverlayPosition(
-                    (int) click.x() - width / 2,
-                    (int) click.y() - height / 2);
+                    (int) click.x() - 8,
+                    (int) click.y() - 8);
             return true;
         }
         return super.mouseDragged(click, deltaX, deltaY);
