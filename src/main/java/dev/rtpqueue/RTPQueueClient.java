@@ -39,6 +39,8 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static final java.util.Map<Identifier, Integer> minimumItemCounts = new java.util.LinkedHashMap<>();
     private static final Path SETTINGS_FILE = FabricLoader.getInstance().getConfigDir().resolve("rtpqueue-items.properties");
     private static final List<String> scannedNames = new ArrayList<>();
+    private static final java.util.Map<String, Integer> scannedNameCounts = new java.util.LinkedHashMap<>();
+    private static final java.util.Map<String, Boolean> scannedNameResults = new java.util.LinkedHashMap<>();
     private static final Set<String> blacklistedNames = new LinkedHashSet<>();
     private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked, awaitingOpponentUnavailable, restartQueued;
     private static String currentOpponent = "";
@@ -63,8 +65,8 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static final int RETRY_TIMEOUT_TICKS = 140;
     // Keep an opened /invsee visible for half a second before scanning/closing it.
     private static final int INVSEE_DISPLAY_TICKS = 10;
-    private static int queueCommandDelaySeconds = 1;
-    private static long queueCommandCooldownMs() { return queueCommandDelaySeconds * 1000L; }
+    private static int queueCommandDelayTenths = 10;
+    private static long queueCommandCooldownMs() { return queueCommandDelayTenths * 100L; }
     private static long lastCommandTimeMs = 0L;
     private static String pendingChatCommand = null;
     private static int additionalQueueCommands = 0;
@@ -82,6 +84,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         if (inventoryWasOpened) {
             if (waitTicks-- > 0) return;
             if (containsSelectedItem(client)) {
+                scannedNameResults.put(nameKey(currentOpponent), true);
                 running = false;
                 inventoryWasOpened = false;
                 waitingForInventory = false;
@@ -90,6 +93,7 @@ public final class RTPQueueClient implements ClientModInitializer {
                 return;
             }
 
+            scannedNameResults.put(nameKey(currentOpponent), false);
             client.player.closeHandledScreen();
             inventoryWasOpened = false;
             currentOpponent = "";
@@ -148,7 +152,7 @@ public final class RTPQueueClient implements ClientModInitializer {
             client.player.sendMessage(Text.literal("RTPQueue: Wähle zuerst Items im Menü mit O aus."), false);
             return;
         }
-        if (clearScannedNames) scannedNames.clear();
+        if (clearScannedNames) { scannedNames.clear(); scannedNameCounts.clear(); scannedNameResults.clear(); }
         pendingChatCommand = null;
         additionalQueueCommands = 0;
         currentOpponent = "";
@@ -220,11 +224,13 @@ public final class RTPQueueClient implements ClientModInitializer {
         if (!opponentMatcher.find()) return;
         String name = opponentMatcher.group(1);
         final String detectedName = name;
+        recordScannedName(detectedName);
         if (isBlacklisted(detectedName)) {
             currentOpponent = detectedName;
+            scannedNameResults.put(nameKey(detectedName), false);
             MinecraftClient client = MinecraftClient.getInstance();
             client.execute(() -> {
-                if (running && client.player != null && currentOpponent.isEmpty()) {
+                if (running && client.player != null && detectedName.equals(currentOpponent)) {
                     client.player.sendMessage(Text.literal("RTPQueue: " + detectedName + " steht auf der Blacklist – übersprungen."), false);
                     sendQueueCommand(client);
                 }
@@ -232,7 +238,6 @@ public final class RTPQueueClient implements ClientModInitializer {
             return;
         }
         currentOpponent = detectedName;
-        if (!scannedNames.contains(detectedName)) scannedNames.add(detectedName);
         MinecraftClient client = MinecraftClient.getInstance();
         client.execute(() -> {
             if (running && client.player != null) {
@@ -296,17 +301,47 @@ public final class RTPQueueClient implements ClientModInitializer {
         matrices.translate((float) x, (float) y);
         matrices.scale(overlayScale, overlayScale);
         var renderer = MinecraftClient.getInstance().textRenderer;
-        int maxWidth = renderer.getWidth("RTPQueue - " + scannedNames.size() + " Spieler");
-        for (String name : scannedNames) maxWidth = Math.max(maxWidth, renderer.getWidth(name));
-        int panelHeight = 8 + (scannedNames.size() + 1) * 10;
+        List<String> rows = new ArrayList<>();
+        rows.add("RTPQueue - " + scannedNames.size() + " Spieler");
+        if (scannedNames.isEmpty()) rows.add("Noch keine Spieler gescannt");
+        else for (String name : scannedNames) {
+            String key = nameKey(name);
+            int count = scannedNameCounts.getOrDefault(key, 1);
+            rows.add(name + (count > 1 ? " x" + count : ""));
+        }
+        int maxWidth = 0;
+        for (String row : rows) maxWidth = Math.max(maxWidth, renderer.getWidth(row) + 24);
+        int panelHeight = 5 + rows.size() * 11;
         context.fill(0, 0, maxWidth + 12, panelHeight, 0xB8000000);
-        context.drawText(renderer, Text.literal("RTPQueue - " + scannedNames.size() + " Spieler"), 6, 4, 0xFFFF55, true);
-        int row = 1;
-        for (String name : scannedNames) {
-            context.drawText(renderer, Text.literal(name), 6, 4 + row++ * 10, 0xFFFFFF, true);
+        context.drawText(renderer, Text.literal(rows.get(0)), 6, 3, 0xFFFF55, true);
+        for (int i = 1; i < rows.size(); i++) {
+            if (scannedNames.isEmpty()) {
+                context.drawText(renderer, Text.literal(rows.get(i)), 6, 3 + i * 11, 0xAAAAAA, true);
+            } else {
+                String playerName = scannedNames.get(i - 1);
+                String key = nameKey(playerName);
+                int count = scannedNameCounts.getOrDefault(key, 1);
+                Boolean result = scannedNameResults.get(key);
+                String label = playerName + (count > 1 ? " x" + count : "");
+                context.drawText(renderer, Text.literal(label), 6, 3 + i * 11, 0xFFFFFF, true);
+                int color = result == null ? 0xFFFF55 : result ? 0x55FF55 : 0xFF5555;
+                String marker = result == null ? " ..." : result ? " ✓" : " ✕";
+                context.drawText(renderer, Text.literal(marker), 8 + renderer.getWidth(label), 3 + i * 11, color, true);
+            }
         }
         matrices.popMatrix();
     }
+
+    private static String nameKey(String name) {
+        return name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static void recordScannedName(String name) {
+        String key = nameKey(name);
+        scannedNameCounts.merge(key, 1, Integer::sum);
+        if (!scannedNames.contains(name)) scannedNames.add(name);
+        scannedNameResults.putIfAbsent(key, null);
+
 
     static int overlayX() { return overlayOffsetX; }
     static int overlayY() { return overlayOffsetY; }
@@ -360,8 +395,8 @@ public final class RTPQueueClient implements ClientModInitializer {
                 else if (line.startsWith("minimums=")) parseMinimumCounts(line.substring(9));
                 else if (line.startsWith("blacklist=")) parseBlacklist(line.substring(10));
                 else if (line.startsWith("queueDelay=")) {
-                    try { queueCommandDelaySeconds = Math.max(0, Math.min(2, Integer.parseInt(line.substring(11).trim()))); }
-                    catch (NumberFormatException ignored) { queueCommandDelaySeconds = 1; }
+                    try { queueCommandDelayTenths = Math.max(0, Math.min(20, (int) Math.round(Double.parseDouble(line.substring(11).trim()) * 10.0))); }
+                    catch (NumberFormatException ignored) { queueCommandDelayTenths = 10; }
                 }
             }
         } catch (IOException exception) {
@@ -395,10 +430,10 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     static Set<String> blacklistedNames() { return blacklistedNames; }
 
-    static int queueCommandDelaySeconds() { return queueCommandDelaySeconds; }
+    static double queueCommandDelaySeconds() { return queueCommandDelayTenths / 10.0; }
 
-    static void changeQueueCommandDelay(int delta) {
-        queueCommandDelaySeconds = Math.max(0, Math.min(2, queueCommandDelaySeconds + delta));
+    static void setQueueCommandDelay(double seconds) {
+        queueCommandDelayTenths = Math.max(0, Math.min(20, (int) Math.round(seconds * 10.0)));
         saveItemSettings();
     }
 
@@ -446,7 +481,7 @@ public final class RTPQueueClient implements ClientModInitializer {
                     + "favorites=" + favorites + System.lineSeparator()
                     + "minimums=" + minimums + System.lineSeparator()
                     + "blacklist=" + blacklist + System.lineSeparator()
-                    + "queueDelay=" + queueCommandDelaySeconds + System.lineSeparator());
+                    + "queueDelay=" + queueCommandDelaySeconds() + System.lineSeparator());
         } catch (IOException exception) {
             System.err.println("RTPQueue: Item-Einstellungen konnten nicht gespeichert werden: " + exception.getMessage());
         }
