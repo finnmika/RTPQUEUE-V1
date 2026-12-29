@@ -34,6 +34,8 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static boolean running, waitingForInventory, inventoryWasOpened;
     private static String currentOpponent = "";
     private static int waitTicks;
+    private static int overlayOffsetX = 14, overlayOffsetY = 12;
+    private static float overlayScale = 1.0f;
 
     @Override
     public void onInitializeClient() {
@@ -154,11 +156,34 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static void renderOverlay(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (!running || client.player == null || scannedNames.isEmpty()) return;
-        int x = client.getWindow().getScaledWidth() / 2 + 14;
-        int y = client.getWindow().getScaledHeight() / 2 + 12;
-        context.drawText(client.textRenderer, Text.literal("RTPQueue"), x, y, 0xFFFF55, true);
+        int x = client.getWindow().getScaledWidth() / 2 + overlayOffsetX;
+        int y = client.getWindow().getScaledHeight() / 2 + overlayOffsetY;
+        drawPlayerList(context, x, y);
+    }
+
+    static void drawPlayerList(DrawContext context, int x, int y) {
+        var matrices = context.getMatrices();
+        matrices.push();
+        matrices.translate(x, y, 0);
+        matrices.scale(overlayScale, overlayScale, 1.0f);
+        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("RTPQueue"), 0, 0, 0xFFFF55, true);
         int row = 1;
-        for (String name : scannedNames) context.drawText(client.textRenderer, Text.literal(name), x, y + row++ * 10, 0xFFFFFF, true);
+        for (String name : scannedNames) {
+            context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal(name), 0, row++ * 10, 0xFFFFFF, true);
+        }
+        matrices.pop();
+    }
+
+    static int overlayX() { return overlayOffsetX; }
+    static int overlayY() { return overlayOffsetY; }
+    static float overlayScale() { return overlayScale; }
+    static void setOverlayPosition(int x, int y) {
+        overlayOffsetX = x;
+        overlayOffsetY = y;
+    }
+    static void changeOverlayScale(float amount) {
+        overlayScale = Math.max(0.5f, Math.min(2.5f, overlayScale + amount));
+    }
     }
 
     static void startFromMenu() { start(MinecraftClient.getInstance()); }
