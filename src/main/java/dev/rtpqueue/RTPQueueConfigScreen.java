@@ -3,6 +3,7 @@ package dev.rtpqueue;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.SliderWidget;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
@@ -44,12 +45,19 @@ public final class RTPQueueConfigScreen extends Screen {
                     button.setMessage(Text.literal("Drücke eine Taste... (ESC = Abbrechen)"));
                 }).dimensions(center - 102, top + 52, 204, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("−"),
-                button -> { RTPQueueClient.changeQueueCommandDelay(-1); clearAndInit(); })
-                .dimensions(center - 102, top + 78, 35, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("+"),
-                button -> { RTPQueueClient.changeQueueCommandDelay(1); clearAndInit(); })
-                .dimensions(center + 67, top + 78, 35, 20).build());
+        addDrawableChild(new SliderWidget(center - 102, top + 78, 204, 20,
+                Text.literal(" /rtpqueue Delay: " + String.format(java.util.Locale.ROOT, "%.1f", RTPQueueClient.queueCommandDelaySeconds()) + " s"),
+                RTPQueueClient.queueCommandDelaySeconds() / 2.0) {
+            @Override
+            protected void updateMessage() {
+                setMessage(Text.literal(" /rtpqueue Delay: " + String.format(java.util.Locale.ROOT, "%.1f", value * 2.0) + " s"));
+            }
+
+            @Override
+            protected void applyValue() {
+                RTPQueueClient.setQueueCommandDelay(Math.round(value * 20.0) / 10.0);
+            }
+        });
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Item-Index / Suche / Favoriten"),
                 button -> client.setScreen(new ItemIndexScreen(this)))
@@ -103,7 +111,7 @@ public final class RTPQueueConfigScreen extends Screen {
                 Text.literal("Ausgewählte Items: " + RTPQueueClient.selectedItems().size()),
                 center, top + 30, 0xFFFFFF);
         context.drawCenteredTextWithShadow(textRenderer,
-                Text.literal(" /rtpqueue Delay: " + RTPQueueClient.queueCommandDelaySeconds() + " Sek. (− / +)"),
+                Text.literal("Delay mit dem Regler einstellen (0–2 Sekunden)"),
                 center, top + 86, 0xFFFF55);
 
         List<String> names = RTPQueueClient.scannedNames();
