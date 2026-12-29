@@ -40,7 +40,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static final Set<Identifier> favoriteItems = new LinkedHashSet<>();
     private static final Path SETTINGS_FILE = FabricLoader.getInstance().getConfigDir().resolve("rtpqueue-items.properties");
     private static final List<String> scannedNames = new ArrayList<>();
-    private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked;
+    private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked, awaitingOpponentUnavailable;
     private static String currentOpponent = "";
     private static int waitTicks;
     private static int overlayOffsetX = 14, overlayOffsetY = 12;
@@ -74,7 +74,8 @@ public final class RTPQueueClient implements ClientModInitializer {
                 running = false;
                 inventoryWasOpened = false;
                 waitingForInventory = false;
-                client.player.sendMessage(Text.literal("RTPQueue: Gesuchtes Item bei " + currentOpponent + " gefunden. Scan beendet."), false);
+                awaitingOpponentUnavailable = true;
+                client.player.sendMessage(Text.literal("RTPQueue: Gesuchtes Item bei " + currentOpponent + " gefunden. Warte auf erneuten RTP-Beitritt..."), false);
                 return;
             }
 
@@ -134,6 +135,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         }
         scannedNames.clear();
         currentOpponent = "";
+        awaitingOpponentUnavailable = false;
         running = true;
         waitingForInventory = true;
         inventoryWasOpened = false;
@@ -149,6 +151,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         inventoryWasOpened = false;
         queueMenuClicked = false;
         currentOpponent = "";
+        awaitingOpponentUnavailable = false;
         waitTicks = 0;
         if (client.player != null) client.player.sendMessage(Text.literal("RTPQueue: " + reason), false);
     }
@@ -164,6 +167,17 @@ public final class RTPQueueClient implements ClientModInitializer {
     }
 
     private static void onGameMessage(Text message) {
+        String plainMessage = message.getString();
+        String unavailableMessage = "[HugoSMP] Dein 1vs1-RTP-Gegner ist nicht mehr verfügbar. Bitte joine erneut.";
+        if (awaitingOpponentUnavailable && plainMessage.contains(unavailableMessage)) {
+            MinecraftClient client = MinecraftClient.getInstance();
+            client.execute(() -> {
+                if (awaitingOpponentUnavailable && client.player != null) {
+                    start(client);
+                }
+            });
+            return;
+        }
         if (!running || !currentOpponent.isEmpty()) return;
         Optional<String> yellowText = message.visit((style, content) -> {
             if (style.getColor() != null && style.getColor().getRgb() == YELLOW) return Optional.of(content);
