@@ -84,7 +84,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         if (inventoryWasOpened) {
             if (waitTicks-- > 0) return;
             if (containsSelectedItem(client)) {
-                scannedNameResults.put(nameKey(currentOpponent), true);
+                markScanResult(currentOpponent, true);
                 running = false;
                 inventoryWasOpened = false;
                 waitingForInventory = false;
@@ -93,7 +93,7 @@ public final class RTPQueueClient implements ClientModInitializer {
                 return;
             }
 
-            scannedNameResults.put(nameKey(currentOpponent), false);
+            markScanResult(currentOpponent, false);
             client.player.closeHandledScreen();
             inventoryWasOpened = false;
             currentOpponent = "";
@@ -227,7 +227,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         recordScannedName(detectedName);
         if (isBlacklisted(detectedName)) {
             currentOpponent = detectedName;
-            scannedNameResults.put(nameKey(detectedName), false);
+            markScanResult(detectedName, false);
             MinecraftClient client = MinecraftClient.getInstance();
             client.execute(() -> {
                 if (running && client.player != null && detectedName.equals(currentOpponent)) {
@@ -333,14 +333,21 @@ public final class RTPQueueClient implements ClientModInitializer {
     }
 
     private static String nameKey(String name) {
-        return name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        return name == null ? "" : (name.startsWith(".") ? name.substring(1) : name).toLowerCase(java.util.Locale.ROOT);
     }
 
     private static void recordScannedName(String name) {
         String key = nameKey(name);
         scannedNameCounts.merge(key, 1, Integer::sum);
-        if (!scannedNames.contains(name)) scannedNames.add(name);
+        boolean alreadyListed = scannedNames.stream().anyMatch(existing -> nameKey(existing).equals(key));
+        if (!alreadyListed) scannedNames.add(name);
         scannedNameResults.putIfAbsent(key, null);
+    }
+
+    private static void markScanResult(String name, boolean found) {
+        String key = nameKey(name);
+        Boolean previous = scannedNameResults.get(key);
+        scannedNameResults.put(key, Boolean.TRUE.equals(previous) || found);
     }
 
     static int overlayX() { return overlayOffsetX; }
