@@ -135,12 +135,16 @@ public final class RTPQueueClient implements ClientModInitializer {
     }
 
     private static void start(MinecraftClient client) {
+        start(client, true);
+    }
+
+    private static void start(MinecraftClient client, boolean clearScannedNames) {
         if (client.player == null) return;
         if (selectedItems.isEmpty()) {
             client.player.sendMessage(Text.literal("RTPQueue: Wähle zuerst Items im Menü mit O aus."), false);
             return;
         }
-        scannedNames.clear();
+        if (clearScannedNames) scannedNames.clear();
         pendingChatCommand = null;
         currentOpponent = "";
         awaitingOpponentUnavailable = false;
@@ -177,8 +181,11 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     private static void onGameMessage(Text message) {
         String plainMessage = message.getString();
-        String unavailableMessage = "[HugoSMP] Dein 1vs1-RTP-Gegner ist nicht mehr verfügbar. Bitte joine erneut.";
-        if (awaitingOpponentUnavailable && !restartQueued && plainMessage.contains(unavailableMessage)) {
+        boolean opponentUnavailable = plainMessage.toLowerCase().contains("gegner ist nicht mehr verfügbar")
+                || plainMessage.toLowerCase().contains("gegner ist nicht mehr verfuegbar");
+        boolean asksToRejoin = plainMessage.toLowerCase().contains("joine erneut")
+                || plainMessage.toLowerCase().contains("erneut beitreten");
+        if (awaitingOpponentUnavailable && !restartQueued && opponentUnavailable && asksToRejoin) {
             MinecraftClient client = MinecraftClient.getInstance();
             // The server can deliver this as a chat message or a game/system message.
             // Claim the restart immediately so receiving it through both events cannot
@@ -188,7 +195,7 @@ public final class RTPQueueClient implements ClientModInitializer {
             client.execute(() -> {
                 if (restartQueued && client.player != null) {
                     restartQueued = false;
-                    start(client);
+                    start(client, false);
                 } else {
                     restartQueued = false;
                 }
@@ -196,20 +203,21 @@ public final class RTPQueueClient implements ClientModInitializer {
             return;
         }
         if (!running || !currentOpponent.isEmpty()) return;
-        StringBuilder yellowText = new StringBuilder();
+        final String[] firstYellowName = {null};
         message.visit((style, part) -> {
-            if (style.getColor() != null && style.getColor().getRgb() == YELLOW) {
-                yellowText.append(part);
+            if (firstYellowName[0] == null
+                    && style.getColor() != null
+                    && style.getColor().getRgb() == YELLOW) {
+                Matcher firstMatcher = PLAYER_NAME.matcher(part);
+                if (firstMatcher.find()) {
+                    String candidate = firstMatcher.group();
+                    if (!isChatNoise(candidate)) firstYellowName[0] = candidate;
+                }
             }
             return Optional.empty();
         }, Style.EMPTY);
-        Matcher matcher = PLAYER_NAME.matcher(yellowText);
-        String name = null;
-        while (matcher.find()) {
-            String candidate = matcher.group();
-            if (!isChatNoise(candidate)) name = candidate;
-        }
-        if (name == null) return;
+        if (firstYellowName[0] == null) return;
+        String name = firstYellowName[0];
         final String detectedName = name;
         currentOpponent = detectedName;
         if (!scannedNames.contains(detectedName)) scannedNames.add(detectedName);
