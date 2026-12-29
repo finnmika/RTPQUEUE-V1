@@ -210,8 +210,9 @@ public final class RTPQueueClient implements ClientModInitializer {
             if (!isChatNoise(candidate)) name = candidate;
         }
         if (name == null) return;
-        currentOpponent = name;
-        if (!scannedNames.contains(name)) scannedNames.add(name);
+        final String detectedName = name;
+        currentOpponent = detectedName;
+        if (!scannedNames.contains(detectedName)) scannedNames.add(detectedName);
         MinecraftClient client = MinecraftClient.getInstance();
         client.execute(() -> {
             if (running && client.player != null) {
@@ -219,7 +220,7 @@ public final class RTPQueueClient implements ClientModInitializer {
                 queueMenuClicked = true;
                 invseePreviousSyncId = client.player.currentScreenHandler.syncId;
                 waitTicks = RETRY_TIMEOUT_TICKS;
-                queueChatCommand("invsee " + name);
+                queueChatCommand("invsee " + detectedName);
             }
         });
     }
