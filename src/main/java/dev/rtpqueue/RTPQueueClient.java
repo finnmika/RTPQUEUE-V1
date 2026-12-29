@@ -220,6 +220,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         String name = opponentMatcher.group(1);
         final String detectedName = name;
         if (isBlacklisted(detectedName)) {
+            currentOpponent = detectedName;
             MinecraftClient client = MinecraftClient.getInstance();
             client.execute(() -> {
                 if (running && client.player != null && currentOpponent.isEmpty()) {
