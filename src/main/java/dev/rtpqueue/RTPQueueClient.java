@@ -341,7 +341,7 @@ public final class RTPQueueClient implements ClientModInitializer {
         scannedNameCounts.merge(key, 1, Integer::sum);
         if (!scannedNames.contains(name)) scannedNames.add(name);
         scannedNameResults.putIfAbsent(key, null);
-
+    }
 
     static int overlayX() { return overlayOffsetX; }
     static int overlayY() { return overlayOffsetY; }
