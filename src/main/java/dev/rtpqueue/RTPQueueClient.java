@@ -1,0 +1,164 @@
+package dev.rtpqueue;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.text.Style;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class RTPQueueClient implements ClientModInitializer {
+    private static final Pattern PLAYER_NAME = Pattern.compile("(?<![A-Za-z0-9_])[A-Za-z0-9_]{3,16}(?![A-Za-z0-9_])");
+    private static final int YELLOW = 0xFFFF55;
+    private static KeyBinding startKey, stopKey, menuKey;
+    private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
+    private static final List<String> scannedNames = new ArrayList<>();
+    private static boolean running, waitingForInventory, inventoryWasOpened;
+    private static String currentOpponent = "";
+    private static int waitTicks;
+
+    @Override
+    public void onInitializeClient() {
+        startKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.start",
+                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, KeyBinding.Category.MISC));
+        stopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.stop",
+                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_P, KeyBinding.Category.MISC));
+        menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.menu",
+                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyBinding.Category.MISC));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> onGameMessage(message));
+        ClientTickEvents.END_CLIENT_TICK.register(RTPQueueClient::onTick);
+        HudRenderCallback.EVENT.register((drawContext, tickCounter) -> renderOverlay(drawContext));
+    }
+
+    private static void onTick(MinecraftClient client) {
+        while (startKey.wasPressed()) start(client);
+        while (stopKey.wasPressed()) stop(client, "Scan manuell gestoppt.");
+        while (menuKey.wasPressed()) if (client.currentScreen == null) client.setScreen(new RTPQueueConfigScreen());
+        if (!running || client.player == null || client.world == null) return;
+
+        if (inventoryWasOpened) {
+            if (waitTicks-- > 0) return;
+            if (containsSelectedItem(client)) {
+                running = false;
+                inventoryWasOpened = false;
+                client.player.sendMessage(Text.literal("RTPQueue: Gesuchtes Item bei " + currentOpponent + " gefunden. Scan beendet."), false);
+                return;
+            }
+            client.player.closeHandledScreen();
+            inventoryWasOpened = false;
+            currentOpponent = "";
+            waitingForInventory = true;
+            waitTicks = 8;
+            return;
+        }
+
+        if (waitingForInventory && waitTicks > 0) {
+            waitTicks--;
+            if (waitTicks == 0) sendQueueCommand(client);
+            return;
+        }
+
+        if (waitingForInventory && client.currentScreen instanceof HandledScreen<?>
+                && client.player.currentScreenHandler.syncId != 0) {
+            waitingForInventory = false;
+            inventoryWasOpened = true;
+            waitTicks = 2;
+        }
+    }
+
+    private static void start(MinecraftClient client) {
+        if (client.player == null) return;
+        if (selectedItems.isEmpty()) {
+            client.player.sendMessage(Text.literal("RTPQueue: Wähle zuerst Items im Menü mit O aus."), false);
+            return;
+        }
+        scannedNames.clear();
+        currentOpponent = "";
+        running = true;
+        waitingForInventory = true;
+        inventoryWasOpened = false;
+        waitTicks = 0;
+        sendQueueCommand(client);
+        client.player.sendMessage(Text.literal("RTPQueue: Scan gestartet."), false);
+    }
+
+    private static void stop(MinecraftClient client, String reason) {
+        running = false;
+        waitingForInventory = false;
+        inventoryWasOpened = false;
+        currentOpponent = "";
+        waitTicks = 0;
+        if (client.player != null) client.player.sendMessage(Text.literal("RTPQueue: " + reason), false);
+    }
+
+    private static void sendQueueCommand(MinecraftClient client) {
+        if (client.player == null || !running) return;
+        waitingForInventory = true;
+        inventoryWasOpened = false;
+        waitTicks = 0;
+        client.player.networkHandler.sendChatCommand("rtpqueue");
+    }
+
+    private static void onGameMessage(Text message) {
+        if (!running || !currentOpponent.isEmpty()) return;
+        Optional<String> yellowText = message.visit((style, content) -> {
+            if (style.getColor() != null && style.getColor().getRgb() == YELLOW) return Optional.of(content);
+            return Optional.empty();
+        }, Style.EMPTY);
+        if (yellowText.isEmpty()) return;
+        Matcher matcher = PLAYER_NAME.matcher(yellowText.get());
+        if (!matcher.find()) return;
+        String name = matcher.group();
+        if (name.equalsIgnoreCase("RTPQUEUE") || name.equalsIgnoreCase("Queue")) return;
+        currentOpponent = name;
+        if (!scannedNames.contains(name)) scannedNames.add(name);
+        MinecraftClient client = MinecraftClient.getInstance();
+        client.execute(() -> {
+            if (running && client.player != null) {
+                waitingForInventory = true;
+                client.player.networkHandler.sendChatCommand("invsee " + name);
+            }
+        });
+    }
+
+    private static boolean containsSelectedItem(MinecraftClient client) {
+        if (client.player == null) return false;
+        for (var slot : client.player.currentScreenHandler.slots) {
+            if (slot.inventory == client.player.getInventory()) continue;
+            ItemStack stack = slot.getStack();
+            if (!stack.isEmpty() && selectedItems.contains(Registries.ITEM.getId(stack.getItem()))) return true;
+        }
+        return false;
+    }
+
+    private static void renderOverlay(DrawContext context) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!running || client.player == null || scannedNames.isEmpty()) return;
+        int x = client.getWindow().getScaledWidth() / 2 + 14;
+        int y = client.getWindow().getScaledHeight() / 2 + 12;
+        context.drawText(client.textRenderer, Text.literal("RTPQueue"), x, y, 0xFFFF55, true);
+        int row = 1;
+        for (String name : scannedNames) context.drawText(client.textRenderer, Text.literal(name), x, y + row++ * 10, 0xFFFFFF, true);
+    }
+
+    static Set<Identifier> selectedItems() { return selectedItems; }
+    static List<String> scannedNames() { return scannedNames; }
+}
