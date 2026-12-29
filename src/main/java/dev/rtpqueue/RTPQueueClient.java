@@ -198,19 +198,25 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     private static void onGameMessage(Text message) {
         String plainMessage = message.getString();
-        boolean opponentUnavailable = plainMessage.toLowerCase().contains("gegner ist nicht mehr verfügbar")
-                || plainMessage.toLowerCase().contains("gegner ist nicht mehr verfuegbar");
-        boolean asksToRejoin = plainMessage.toLowerCase().contains("joine erneut")
-                || plainMessage.toLowerCase().contains("erneut beitreten");
+        String normalizedMessage = plainMessage.toLowerCase(java.util.Locale.ROOT);
+        boolean opponentUnavailable = normalizedMessage.contains("dein 1vs1-rtp-gegner ist nicht mehr verfügbar")
+                || normalizedMessage.contains("dein 1vs1-rtp-gegner ist nicht mehr verfuegbar")
+                || normalizedMessage.contains("gegner ist nicht mehr verfügbar")
+                || normalizedMessage.contains("gegner ist nicht mehr verfuegbar");
+        boolean asksToRejoin = normalizedMessage.contains("joine erneut")
+                || normalizedMessage.contains("erneut beitreten");
         if (awaitingOpponentUnavailable && !restartQueued && opponentUnavailable && asksToRejoin) {
             MinecraftClient client = MinecraftClient.getInstance();
-            // The server can deliver this as a chat message or a game/system message.
-            // Claim the restart immediately so receiving it through both events cannot
-            // start two queue scans.
+            // Claim the restart immediately so CHAT and GAME delivery cannot queue twice.
             awaitingOpponentUnavailable = false;
             restartQueued = true;
             client.execute(() -> {
                 if (restartQueued && client.player != null) {
+                    // Close the /invsee inventory before starting the next queue attempt.
+                    if (client.currentScreen instanceof HandledScreen<?>
+                            || client.player.currentScreenHandler.syncId != 0) {
+                        client.player.closeHandledScreen();
+                    }
                     restartQueued = false;
                     start(client, false);
                 } else {
@@ -313,20 +319,20 @@ public final class RTPQueueClient implements ClientModInitializer {
         for (String row : rows) maxWidth = Math.max(maxWidth, renderer.getWidth(row) + 24);
         int panelHeight = 5 + rows.size() * 11;
         context.fill(0, 0, maxWidth + 12, panelHeight, 0xB8000000);
-        context.drawText(renderer, Text.literal(rows.get(0)), 6, 3, 0xFFFF55, true);
+        context.drawTextWithShadow(renderer, Text.literal(rows.get(0)), 6, 3, 0xFFFF55);
         for (int i = 1; i < rows.size(); i++) {
             if (scannedNames.isEmpty()) {
-                context.drawText(renderer, Text.literal(rows.get(i)), 6, 3 + i * 11, 0xAAAAAA, true);
+                context.drawTextWithShadow(renderer, Text.literal(rows.get(i)), 6, 3 + i * 11, 0xAAAAAA);
             } else {
                 String playerName = scannedNames.get(i - 1);
                 String key = nameKey(playerName);
                 int count = scannedNameCounts.getOrDefault(key, 1);
                 Boolean result = scannedNameResults.get(key);
                 String label = playerName + (count > 1 ? " x" + count : "");
-                context.drawText(renderer, Text.literal(label), 6, 3 + i * 11, 0xFFFFFF, true);
+                context.drawTextWithShadow(renderer, Text.literal(label), 6, 3 + i * 11, 0xFFFFFF);
                 int color = result == null ? 0xFFFF55 : result ? 0x55FF55 : 0xFF5555;
                 String marker = result == null ? " ..." : result ? " ✓" : " ✕";
-                context.drawText(renderer, Text.literal(marker), 8 + renderer.getWidth(label), 3 + i * 11, color, true);
+                context.drawTextWithShadow(renderer, Text.literal(marker), 8 + renderer.getWidth(label), 3 + i * 11, color);
             }
         }
         matrices.popMatrix();
