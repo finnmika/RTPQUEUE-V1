@@ -14,7 +14,6 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.registry.Registries;
-import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
@@ -22,7 +21,6 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,8 +30,7 @@ import java.io.IOException;
 import java.util.stream.Collectors;
 
 public final class RTPQueueClient implements ClientModInitializer {
-    private static final Pattern PLAYER_NAME = Pattern.compile("(?<![A-Za-z0-9_])[A-Za-z0-9_]{3,16}(?![A-Za-z0-9_])");
-    private static final int YELLOW = 0xFFFF55;
+    private static final Pattern OPPONENT_MESSAGE = Pattern.compile("(?i)GEGNER\\s+GEFUNDEN\\s*:\\s*([A-Za-z0-9_]{3,16})");
     private static KeyBinding toggleKey, menuKey;
     private static int invseePreviousSyncId = -1;
     private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
@@ -203,21 +200,9 @@ public final class RTPQueueClient implements ClientModInitializer {
             return;
         }
         if (!running || !currentOpponent.isEmpty()) return;
-        final String[] firstYellowName = {null};
-        message.visit((style, part) -> {
-            if (firstYellowName[0] == null
-                    && style.getColor() != null
-                    && style.getColor().getRgb() == YELLOW) {
-                Matcher firstMatcher = PLAYER_NAME.matcher(part);
-                if (firstMatcher.find()) {
-                    String candidate = firstMatcher.group();
-                    if (!isChatNoise(candidate)) firstYellowName[0] = candidate;
-                }
-            }
-            return Optional.empty();
-        }, Style.EMPTY);
-        if (firstYellowName[0] == null) return;
-        String name = firstYellowName[0];
+        Matcher opponentMatcher = OPPONENT_MESSAGE.matcher(plainMessage);
+        if (!opponentMatcher.find()) return;
+        String name = opponentMatcher.group(1);
         final String detectedName = name;
         currentOpponent = detectedName;
         if (!scannedNames.contains(detectedName)) scannedNames.add(detectedName);
@@ -231,17 +216,6 @@ public final class RTPQueueClient implements ClientModInitializer {
                 queueChatCommand("invsee " + detectedName);
             }
         });
-    }
-
-    private static boolean isChatNoise(String value) {
-        return value.equalsIgnoreCase("RTPQUEUE")
-                || value.equalsIgnoreCase("Queue")
-                || value.equalsIgnoreCase("HugoSMP")
-                || value.equalsIgnoreCase("Gegner")
-                || value.equalsIgnoreCase("Dein")
-                || value.equalsIgnoreCase("Bitte")
-                || value.equalsIgnoreCase("joine")
-                || value.equalsIgnoreCase("erneut");
     }
 
     private static void queueChatCommand(String command) {
