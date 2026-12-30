@@ -5,48 +5,79 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.SliderWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 
 public final class AHSellScreen extends Screen {
     private final Screen parent;
-    private TextFieldWidget priceField;
-    public AHSellScreen(Screen parent) { super(Text.literal("AH SELL  /  AUTO MARKET")); this.parent=parent; }
+    private TextFieldWidget priceField, minimumPriceField;
+    private boolean waitingForSellKey;
+    public AHSellScreen(Screen parent) { super(Text.literal("AH SELL / AUTO MARKET")); this.parent=parent; }
 
     @Override protected void init() {
-        int c=width/2,left=c-150;
-        priceField=new TextFieldWidget(textRenderer,left+18,116,264,22,Text.literal("Preis"));
-        priceField.setPlaceholder(Text.literal("Verkaufspreis eingeben ..."));
-        priceField.setMaxLength(16);
-        priceField.setText(AHSellModule.price());
-        priceField.setChangedListener(AHSellModule::setPrice);
-        addDrawableChild(priceField);
-        addDrawableChild(ButtonWidget.builder(Text.literal("ITEM AUSWÄHLEN  ·  "+AHSellModule.itemName()),b->client.setScreen(new AHItemIndexScreen(this))).dimensions(left+18,158,264,22).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("PREISMODUS  ·  "+(AHSellModule.auto()?"AUTO":"MANUELL")),b->{AHSellModule.toggleAuto();clearAndInit();}).dimensions(left+18,190,264,22).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("MENGENREGEL  ·  "+modeName()),b->{AHSellModule.cycleMode();clearAndInit();}).dimensions(left+18,222,264,22).build());
-        addDrawableChild(new SliderWidget(left+18,254,264,20,Text.literal("VON  ·  "+AHSellModule.min()),(AHSellModule.min()-1)/63.0){
-            @Override protected void updateMessage(){setMessage(Text.literal("VON  ·  "+(1+(int)Math.round(value*63))));}
+        int c=width/2;
+        int panelHeight=Math.min(354,Math.max(300,height-12));
+        int top=Math.max(6,(height-panelHeight)/2);
+        int left=c-142, w=284;
+        int compact=panelHeight<340?1:0;
+        int gap=compact==1?23:26;
+        int y=top+54;
+        priceField=new TextFieldWidget(textRenderer,left+10,y,w-20,20,Text.literal("Verkaufspreis"));
+        priceField.setPlaceholder(Text.literal("Manueller Verkaufspreis"));
+        priceField.setMaxLength(16); priceField.setText(AHSellModule.price());
+        priceField.setChangedListener(AHSellModule::setPrice); addDrawableChild(priceField);
+        y+=gap;
+        addDrawableChild(ButtonWidget.builder(Text.literal("ITEM · "+AHSellModule.itemName()),b->client.setScreen(new AHItemIndexScreen(this))).dimensions(left+10,y,w-20,20).build());
+        y+=gap;
+        addDrawableChild(ButtonWidget.builder(Text.literal("PREISMODUS · "+(AHSellModule.auto()?"AUTO":"MANUELL")),b->{AHSellModule.toggleAuto();clearAndInit();}).dimensions(left+10,y,w-20,20).build());
+        y+=gap;
+        addDrawableChild(ButtonWidget.builder(Text.literal("MENGENREGEL · "+modeName()),b->{AHSellModule.cycleMode();clearAndInit();}).dimensions(left+10,y,w-20,20).build());
+        y+=gap;
+        addDrawableChild(new SliderWidget(left+10,y,w-20,18,Text.literal("VON · "+AHSellModule.min()),(AHSellModule.min()-1)/63.0){
+            @Override protected void updateMessage(){setMessage(Text.literal("VON · "+(1+(int)Math.round(value*63))));}
             @Override protected void applyValue(){AHSellModule.setMin(1+(int)Math.round(value*63));}
         });
-        addDrawableChild(new SliderWidget(left+18,282,264,20,Text.literal("BIS  ·  "+AHSellModule.max()),(AHSellModule.max()-1)/63.0){
-            @Override protected void updateMessage(){setMessage(Text.literal("BIS  ·  "+(1+(int)Math.round(value*63))));}
+        y+=21;
+        addDrawableChild(new SliderWidget(left+10,y,w-20,18,Text.literal("BIS · "+AHSellModule.max()),(AHSellModule.max()-1)/63.0){
+            @Override protected void updateMessage(){setMessage(Text.literal("BIS · "+(1+(int)Math.round(value*63))));}
             @Override protected void applyValue(){AHSellModule.setMax(1+(int)Math.round(value*63));}
         });
-        addDrawableChild(ButtonWidget.builder(Text.literal(AHSellModule.enabled()?"■  VERKAUF STOPPEN":"▶  VERKAUF STARTEN"),b->{AHSellModule.toggle();clearAndInit();}).dimensions(left+18,318,264,25).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("←  ZURÜCK ZU RTPQUEUE"),b->client.setScreen(parent)).dimensions(left+18,354,264,20).build());
+        y+=gap;
+        minimumPriceField=new TextFieldWidget(textRenderer,left+10,y,w-20,20,Text.literal("Mindestpreis"));
+        minimumPriceField.setPlaceholder(Text.literal("Mindestpreis in Dollar"));
+        minimumPriceField.setMaxLength(16); minimumPriceField.setText(AHSellModule.minimumSellPrice());
+        minimumPriceField.setChangedListener(AHSellModule::setMinimumSellPrice); addDrawableChild(minimumPriceField);
+        y+=gap;
+        addDrawableChild(ButtonWidget.builder(Text.literal("START/STOP-TASTE · "+RTPQueueClient.ahSellKeyText().getString()),b->{waitingForSellKey=true;b.setMessage(Text.literal("Taste drücken · ESC abbrechen"));}).dimensions(left+10,y,w-20,20).build());
+        y+=gap;
+        addDrawableChild(ButtonWidget.builder(Text.literal(AHSellModule.enabled()?"■ VERKAUF STOPPEN":"▶ VERKAUF STARTEN"),b->{AHSellModule.toggle();clearAndInit();}).dimensions(left+10,y,w-20,22).build());
+        y+=gap;
+        addDrawableChild(ButtonWidget.builder(Text.literal("← ZURÜCK ZU RTPQUEUE"),b->client.setScreen(parent)).dimensions(left+10,y,w-20,20).build());
     }
+
     private String modeName(){return switch(AHSellModule.mode()){case 0->"GENAU";case 1->"MINDESTENS";default->"BEREICH";};}
+
+    @Override public boolean keyPressed(KeyInput input) {
+        if(waitingForSellKey) {
+            if(input.key()==GLFW.GLFW_KEY_ESCAPE){waitingForSellKey=false;clearAndInit();return true;}
+            RTPQueueClient.setAHSellKey(InputUtil.fromKeyCode(input));
+            waitingForSellKey=false;clearAndInit();return true;
+        }
+        return super.keyPressed(input);
+    }
+
     @Override public void render(DrawContext context,int mouseX,int mouseY,float delta){
         renderBackground(context,mouseX,mouseY,delta);
-        int c=width/2,left=c-168,top=72;
-        context.fill(left,top,c+168,390,0xE9100B1B);context.fill(left,top,c+168,top+3,0xFF9B4DFF);
-        context.fill(left+12,top+12,c+156,top+42,0xFF21162F);
-        context.drawCenteredTextWithShadow(textRenderer,Text.literal("✦  AH SELL  ✦"),c,top+22,0xFFD6B5FF);
-        context.drawCenteredTextWithShadow(textRenderer,Text.literal("AUTOMATISCHER AUKTIONS-ASSISTENT"),c,top+52,0xFFBFA6D8);
-        context.drawTextWithShadow(textRenderer,Text.literal("VERKAUFSPREIS"),left+18,101,0xFFE9D9FF);
-        context.drawTextWithShadow(textRenderer,Text.literal("ITEM & MENGENREGEL"),left+18,145,0xFFE9D9FF);
-        context.drawTextWithShadow(textRenderer,Text.literal("MENGENBEREICH  ·  1–64"),left+18,242,0xFFE9D9FF);
-        context.drawCenteredTextWithShadow(textRenderer,Text.literal("STATUS  ·  "+(AHSellModule.enabled()?"AKTIV":"BEREIT")),c,375,AHSellModule.enabled()?0xFF65F59A:0xFFB7A8C8);
-        if(AHSellModule.auto())context.drawCenteredTextWithShadow(textRenderer,Text.literal("AUTO-PREIS: niedrigstes grünes AH-Angebot"),c,400,0xFFFFC56B);
+        int c=width/2, panelHeight=Math.min(354,Math.max(300,height-12)), top=Math.max(6,(height-panelHeight)/2);
+        int left=c-152;
+        context.fill(left,top,c+152,top+panelHeight,0xE9100B1B);
+        context.fill(left,top,c+152,top+3,0xFF9B4DFF);
+        context.fill(left+10,top+9,c+142,top+34,0xFF21162F);
+        context.drawCenteredTextWithShadow(textRenderer,Text.literal("✦ AH SELL · AUTO MARKET ✦"),c,top+18,0xFFD6B5FF);
+        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Unterbietet um 10 $ · Mindestpreis "+AHSellModule.minimumSellPrice()+" $"),c,top+39,0xFFBFA6D8);
+        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Nächste Marktprüfung nach "+AHSellModule.salesUntilRefresh()+" Verkäufen"),c,top+panelHeight-17,0xFFFFC56B);
         super.render(context,mouseX,mouseY,delta);
     }
 }

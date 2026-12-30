@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 
 public final class RTPQueueClient implements ClientModInitializer {
     private static final Pattern OPPONENT_MESSAGE = Pattern.compile("(?i)GEGNER\\s+GEFUNDEN\\s*:\\s*(\\.?[A-Za-z0-9_]{3,16})");
-    private static KeyBinding toggleKey, menuKey;
+    private static KeyBinding toggleKey, menuKey, ahSellKey;
     private static int invseePreviousSyncId = -1;
     private static final Set<Identifier> selectedItems = new LinkedHashSet<>();
     private static final Set<Identifier> favoriteItems = new LinkedHashSet<>();
@@ -56,6 +56,8 @@ public final class RTPQueueClient implements ClientModInitializer {
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, KeyBinding.Category.MISC));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.menu",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyBinding.Category.MISC));
+        ahSellKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.ah_sell",
+                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, KeyBinding.Category.MISC));
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> onGameMessage(message));
         ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, receptionTimestamp) -> onGameMessage(message));
         ClientTickEvents.END_CLIENT_TICK.register(RTPQueueClient::onTick);
@@ -74,6 +76,7 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     private static void onTick(MinecraftClient client) {
         AHSellModule.tick(client);
+        while (ahSellKey.wasPressed()) AHSellModule.toggleFromKey(client);
         while (toggleKey.wasPressed()) {
             if (running) stop(client, "Scan gestoppt.");
             else start(client);
@@ -377,6 +380,8 @@ public final class RTPQueueClient implements ClientModInitializer {
     static void setToggleKey(InputUtil.Key key) { toggleKey.setBoundKey(key); KeyBinding.updateKeysByCode(); MinecraftClient.getInstance().options.write(); }
     static void setMenuKey(InputUtil.Key key) { menuKey.setBoundKey(key); KeyBinding.updateKeysByCode(); MinecraftClient.getInstance().options.write(); }
     static Text menuKeyText() { return menuKey.getBoundKeyLocalizedText(); }
+    static Text ahSellKeyText() { return ahSellKey.getBoundKeyLocalizedText(); }
+    static void setAHSellKey(InputUtil.Key key) { ahSellKey.setBoundKey(key); KeyBinding.updateKeysByCode(); MinecraftClient.getInstance().options.write(); }
     static Set<Identifier> selectedItems() { return selectedItems; }
     static Set<Identifier> favoriteItems() { return favoriteItems; }
 

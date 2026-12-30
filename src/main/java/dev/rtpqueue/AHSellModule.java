@@ -21,6 +21,8 @@ public final class AHSellModule {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("ah-sell.properties");
     private static Identifier selectedItem;
     private static String price = "1000";
+    private static long minimumSellPrice = 1000;
+    private static int salesSinceRefresh = 0;
     private static int mode = 0, min = 1, max = 64;
     private static boolean enabled = false, autoPrice = false;
     private static long lastSent = 0;
@@ -39,9 +41,12 @@ public final class AHSellModule {
                 else if (l.startsWith("min=")) min = parse(l.substring(4), 1, 64, 1);
                 else if (l.startsWith("max=")) max = parse(l.substring(4), 1, 64, 64);
                 else if (l.startsWith("auto=")) autoPrice = Boolean.parseBoolean(l.substring(5));
+                else if (l.startsWith("minimumSellPrice=")) minimumSellPrice = parseLong(l.substring(17), 1, Long.MAX_VALUE, 1000);
             }
         } catch (IOException ignored) {}
     }
+
+    private static long parseLong(String s, long lo, long hi, long fallback) { try { return Math.max(lo, Math.min(hi, Long.parseLong(s.trim()))); } catch (Exception e) { return fallback; } }
 
     private static int parse(String s, int lo, int hi, int fallback) {
         try { return Math.max(lo, Math.min(hi, Integer.parseInt(s.trim()))); }
@@ -52,7 +57,7 @@ public final class AHSellModule {
         try {
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, "item=" + (selectedItem == null ? "" : selectedItem) + "\nprice=" + price
-                    + "\nmode=" + mode + "\nmin=" + min + "\nmax=" + max + "\nauto=" + autoPrice + "\n");
+                    + "\nmode=" + mode + "\nmin=" + min + "\nmax=" + max + "\nauto=" + autoPrice + "\nminimumSellPrice=" + minimumSellPrice + "\n");
         } catch (IOException ignored) {}
     }
 
@@ -107,11 +112,14 @@ public final class AHSellModule {
             long lowest = findLowestGreenPrice(client);
             if (lowest > 0) {
                 client.player.closeHandledScreen();
-                client.player.networkHandler.sendChatCommand("ah sell " + lowest);
-                price = Long.toString(lowest);
+                long nextPrice = Math.max(minimumSellPrice, lowest - 10L);
+                client.player.networkHandler.sendChatCommand("ah sell " + nextPrice);
+                price = Long.toString(nextPrice);
+                salesSinceRefresh++;
+                if (salesSinceRefresh >= 5) salesSinceRefresh = 0;
                 lastSent = System.currentTimeMillis();
                 save();
-                client.player.sendMessage(Text.literal("AH Sell: Günstigsten grünen Preis erkannt: " + lowest + " – Verkaufsbefehl gesendet."), false);
+                client.player.sendMessage(Text.literal("AH Sell: Marktpreis " + lowest + " · Verkaufspreis " + nextPrice + " (mind. " + minimumSellPrice + ") gesendet."), false);
                 state = 0;
             } else {
                 // Allow the server a little more time to populate the listing menu.
@@ -160,7 +168,11 @@ public final class AHSellModule {
     static void setItem(Identifier id) { selectedItem = id; resetAutomation(); save(); }
     static String itemName() { return selectedItem == null ? "Kein Item gewählt" : new ItemStack(Registries.ITEM.get(selectedItem)).getName().getString(); }
     static String price() { return price; }
-    static void setPrice(String p) { price = p; save(); }
+    static void setPrice(String p) { if (p != null && p.matches("[0-9]{0,16}")) price = p; save(); }
+    static String minimumSellPrice() { return Long.toString(minimumSellPrice); }
+    static void setMinimumSellPrice(String p) { if (p != null && p.matches("[0-9]{1,16}")) { try { minimumSellPrice = Math.max(1, Long.parseLong(p)); save(); } catch (NumberFormatException ignored) {} } }
+    static int salesUntilRefresh() { return salesSinceRefresh == 0 ? 5 : 5 - salesSinceRefresh; }
+    static void toggleFromKey(MinecraftClient client) { toggle(); if (client.player != null) client.player.sendMessage(Text.literal(enabled ? "AH Sell: Verkauf gestartet." : "AH Sell: Verkauf gestoppt."), false); }
     static int mode() { return mode; }
     static void cycleMode() { mode = (mode + 1) % 3; save(); }
     static int min() { return min; }
@@ -168,7 +180,7 @@ public final class AHSellModule {
     static void setMin(int v) { min = Math.max(1, Math.min(64, v)); if (max < min) max = min; save(); }
     static void setMax(int v) { max = Math.max(1, Math.min(64, v)); if (min > max) min = max; save(); }
     static boolean enabled() { return enabled; }
-    static void toggle() { enabled = !enabled; resetAutomation(); save(); }
+    static void toggle() { enabled = !enabled; if (enabled) salesSinceRefresh = 0; resetAutomation(); save(); }
     static boolean auto() { return autoPrice; }
     static void toggleAuto() { autoPrice = !autoPrice; resetAutomation(); save(); }
 }
