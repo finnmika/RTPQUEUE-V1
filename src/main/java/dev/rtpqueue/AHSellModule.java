@@ -242,7 +242,7 @@ public final class AHSellModule {
         if (orderStep == 1) {
             if (client.currentScreen instanceof HandledScreen<?> && client.player.currentScreenHandler.syncId != 0) {
                 orderStep = 2;
-                orderWaitTicks = 0;
+                orderWaitTicks = 8;
             } else if (orderWaitTicks <= 0) {
                 retryOrder(client, "Das /order-Menü wurde nicht geöffnet.");
             }
@@ -251,6 +251,7 @@ public final class AHSellModule {
         if (orderStep == 6) {
             if (selectCobwebFromInventory(client)) {
                 if (isSelectedItemInMainHand(client)) {
+                    if (client.currentScreen instanceof HandledScreen<?>) client.player.closeHandledScreen();
                     orderStep = 0;
                     orderRetries = 0;
                     resetAutomation();
@@ -309,7 +310,7 @@ public final class AHSellModule {
         for (var slot : client.player.currentScreenHandler.slots) {
             if (slot.inventory == client.player.getInventory()) continue;
             ItemStack stack = slot.getStack();
-            if (!stack.isEmpty() && stack.getName().getString().trim().equalsIgnoreCase(expected)) return slot.id;
+            if (!stack.isEmpty() && stack.getName().getString().trim().toLowerCase(java.util.Locale.ROOT).contains(expected.toLowerCase(java.util.Locale.ROOT))) return slot.id;
         }
         return -1;
     }
