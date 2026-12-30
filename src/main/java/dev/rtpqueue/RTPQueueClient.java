@@ -309,9 +309,9 @@ public final class RTPQueueClient implements ClientModInitializer {
     static void drawPlayerList(DrawContext context, int x, int y, int width, int height) {
         var renderer = MinecraftClient.getInstance().textRenderer;
         float scale = Math.max(0.35f, Math.min(1.0f, width / 210.0f));
-        context.getMatrices().push();
+        context.getMatrices().pushMatrix();
         context.getMatrices().translate(x, y);
-        context.getMatrices().scale(scale, scale, 1.0f);
+        context.getMatrices().scale(scale, scale);
         int virtualWidth = Math.round(width / scale), virtualHeight = Math.round(height / scale);
         context.fill(0, 0, virtualWidth, virtualHeight, 0xD90D0B14);
         context.fill(0, 0, virtualWidth, 3, 0xFF9B4DFF);
@@ -323,7 +323,7 @@ public final class RTPQueueClient implements ClientModInitializer {
             if (visibleRows > 0) context.drawTextWithShadow(renderer,
                     Text.literal(running ? "Warte auf Gegner..." : "Noch keine Spieler gescannt"),
                     10, 29, 0xFFBFA6D8);
-            context.getMatrices().pop();
+            context.getMatrices().popMatrix();
             return;
         }
         for (int i = 0; i < Math.min(visibleRows, scannedNames.size()); i++) {
@@ -340,7 +340,7 @@ public final class RTPQueueClient implements ClientModInitializer {
             String marker = result == null ? " ..." : result ? " ✓" : " ✕";
             context.drawTextWithShadow(renderer, Text.literal(marker), virtualWidth - 24, rowY, color);
         }
-        context.getMatrices().pop();
+        context.getMatrices().popMatrix();
     }
     private static String extractOpponentName(Text message) {
         String plain = message.getString();
