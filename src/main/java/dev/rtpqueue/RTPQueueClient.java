@@ -51,6 +51,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         loadItemSettings();
+        AHSellModule.load();
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.toggle",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, KeyBinding.Category.MISC));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.menu",
@@ -72,6 +73,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static int additionalQueueCommands = 0;
 
     private static void onTick(MinecraftClient client) {
+        AHSellModule.tick(client);
         while (toggleKey.wasPressed()) {
             if (running) stop(client, "Scan gestoppt.");
             else start(client);
