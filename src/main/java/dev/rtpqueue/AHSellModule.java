@@ -379,11 +379,13 @@ public final class AHSellModule {
     private static int scanAttempts;
 
     private static long findLowestGreenPrice(MinecraftClient client) {
+        if (selectedItem == null) return -1;
         long lowest = Long.MAX_VALUE;
         for (var slot : client.player.currentScreenHandler.slots) {
             if (slot.inventory == client.player.getInventory()) continue;
             ItemStack stack = slot.getStack();
-            if (stack.isEmpty()) continue;
+            // Only compare actual listings of the item currently being sold (e.g. cobwebs).
+            if (stack.isEmpty() || !Registries.ITEM.getId(stack.getItem()).equals(selectedItem)) continue;
             LoreComponent lore = stack.get(DataComponentTypes.LORE);
             if (lore == null) continue;
             List<List<Logic.Segment>> lines = new ArrayList<>();
