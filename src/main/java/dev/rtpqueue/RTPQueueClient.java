@@ -308,16 +308,22 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     static void drawPlayerList(DrawContext context, int x, int y, int width, int height) {
         var renderer = MinecraftClient.getInstance().textRenderer;
-        context.fill(x, y, x + width, y + height, 0xD90D0B14);
-        context.fill(x, y, x + width, y + 3, 0xFF9B4DFF);
-        context.fill(x + 5, y + 7, x + width - 5, y + 22, 0xFF21162F);
+        float scale = Math.max(0.35f, Math.min(1.0f, width / 210.0f));
+        context.getMatrices().push();
+        context.getMatrices().translate(x, y);
+        context.getMatrices().scale(scale, scale, 1.0f);
+        int virtualWidth = Math.round(width / scale), virtualHeight = Math.round(height / scale);
+        context.fill(0, 0, virtualWidth, virtualHeight, 0xD90D0B14);
+        context.fill(0, 0, virtualWidth, 3, 0xFF9B4DFF);
+        context.fill(5, 7, virtualWidth - 5, 22, 0xFF21162F);
         context.drawTextWithShadow(renderer, Text.literal("RTPQUEUE  ·  " + scannedNames.size() + " SPIELER"),
-                x + 10, y + 11, 0xFFD6B5FF);
-        int visibleRows = Math.max(0, (height - 31) / 12);
+                10, 11, 0xFFD6B5FF);
+        int visibleRows = Math.max(0, (virtualHeight - 31) / 12);
         if (scannedNames.isEmpty()) {
             if (visibleRows > 0) context.drawTextWithShadow(renderer,
                     Text.literal(running ? "Warte auf Gegner..." : "Noch keine Spieler gescannt"),
-                    x + 10, y + 29, 0xFFBFA6D8);
+                    10, 29, 0xFFBFA6D8);
+            context.getMatrices().pop();
             return;
         }
         for (int i = 0; i < Math.min(visibleRows, scannedNames.size()); i++) {
@@ -326,16 +332,16 @@ public final class RTPQueueClient implements ClientModInitializer {
             int count = scannedNameCounts.getOrDefault(key, 1);
             Boolean result = scannedNameResults.get(key);
             String label = playerName + (count > 1 ? " x" + count : "");
-            int maxTextWidth = Math.max(0, width - 40);
+            int maxTextWidth = Math.max(0, virtualWidth - 40);
             if (renderer.getWidth(label) > maxTextWidth) label = renderer.trimToWidth(label, maxTextWidth);
-            int rowY = y + 29 + i * 12;
-            context.drawTextWithShadow(renderer, Text.literal(label), x + 10, rowY, 0xFFFFFFFF);
+            int rowY = 29 + i * 12;
+            context.drawTextWithShadow(renderer, Text.literal(label), 10, rowY, 0xFFFFFFFF);
             int color = result == null ? 0xFFFFD855 : result ? 0xFF55FF88 : 0xFFFF5566;
             String marker = result == null ? " ..." : result ? " ✓" : " ✕";
-            context.drawTextWithShadow(renderer, Text.literal(marker), x + width - 24, rowY, color);
+            context.drawTextWithShadow(renderer, Text.literal(marker), virtualWidth - 24, rowY, color);
         }
+        context.getMatrices().pop();
     }
-
     private static String extractOpponentName(Text message) {
         String plain = message.getString();
         Matcher marker = Pattern.compile("(?i)GEGNER\\s+GEFUNDEN\\s*:").matcher(plain);
