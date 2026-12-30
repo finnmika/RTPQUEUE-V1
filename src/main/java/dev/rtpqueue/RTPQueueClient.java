@@ -16,6 +16,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
+import net.minecraft.text.Style;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
