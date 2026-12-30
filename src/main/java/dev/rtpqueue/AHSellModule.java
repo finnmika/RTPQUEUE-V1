@@ -285,7 +285,15 @@ public final class AHSellModule {
                 }
             }
             case 3 -> {
-                slotId = orderFirstSlot;
+                // Some order menus already show the selected item after the first click.
+                // If it is present, skip the redundant second click and continue to the chest.
+                if (isSelectedOrderItemVisible(client)) {
+                    orderStep = 4;
+                    orderWaitTicks = 4;
+                    return;
+                }
+                slotId = findMenuSlotByName(client, "Deine Orders");
+                if (slotId < 0) slotId = orderFirstSlot;
                 if (slotId >= 0 && slotId < client.player.currentScreenHandler.slots.size()) {
                     clickOrderSlot(client, slotId, 4);
                     return;
@@ -303,12 +311,24 @@ public final class AHSellModule {
                 slotId = findMenuSlotByName(client, "Ganze Seite droppen");
                 if (slotId >= 0) {
                     clickOrderSlot(client, slotId, 6);
+                    // The last action completes the order pickup; close the GUI immediately.
+                    if (client.currentScreen instanceof HandledScreen<?>) client.player.closeHandledScreen();
                     orderWaitTicks = 100;
                     return;
                 }
             }
         }
         if (orderWaitTicks <= 0) retryOrder(client, "Order-Menüpunkt nicht gefunden (Schritt " + orderStep + ").");
+    }
+
+    private static boolean isSelectedOrderItemVisible(MinecraftClient client) {
+        if (selectedItem == null || client.player == null) return false;
+        for (var slot : client.player.currentScreenHandler.slots) {
+            if (slot.inventory == client.player.getInventory()) continue;
+            ItemStack stack = slot.getStack();
+            if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).equals(selectedItem)) return true;
+        }
+        return false;
     }
 
     private static int findMenuSlotByName(MinecraftClient client, String expected) {
