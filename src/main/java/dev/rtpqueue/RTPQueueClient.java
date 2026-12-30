@@ -69,7 +69,7 @@ public final class RTPQueueClient implements ClientModInitializer {
     // Keep an opened /invsee visible for half a second before scanning/closing it.
     private static final int INVSEE_DISPLAY_TICKS = 10;
     private static int queueCommandDelayTenths = 10;
-    private static long queueCommandCooldownMs() { return queueCommandDelayTenths * 100L; }
+    private static long queueCommandCooldownMs() { return Math.max(1000L, queueCommandDelayTenths * 100L); }
     private static long lastCommandTimeMs = 0L;
     private static String pendingChatCommand = null;
     private static int additionalQueueCommands = 0;

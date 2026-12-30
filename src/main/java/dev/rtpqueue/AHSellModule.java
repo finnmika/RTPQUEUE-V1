@@ -204,8 +204,13 @@ public final class AHSellModule {
         return System.currentTimeMillis() - lastActionAtMs >= sellDelayMs;
     }
 
+    // Keep every AH/order chat command at least one second apart to reduce server anti-spam kicks.
+    private static boolean canSendCommand() {
+        return System.currentTimeMillis() - lastActionAtMs >= Math.max(1000, sellDelayMs);
+    }
+
     private static boolean performCommand(MinecraftClient client, String command) {
-        if (client.player == null || !canPerformAction()) return false;
+        if (client.player == null || !canSendCommand()) return false;
         client.player.networkHandler.sendChatCommand(command);
         lastActionAtMs = System.currentTimeMillis();
         lastSent = lastActionAtMs;
