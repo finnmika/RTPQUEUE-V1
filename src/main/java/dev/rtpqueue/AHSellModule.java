@@ -400,24 +400,29 @@ public final class AHSellModule {
         if (!forcePreview && !enabled) return;
         int x = OverlaySettings.ahX(), y = OverlaySettings.ahY();
         int w = OverlaySettings.ahWidth(), h = OverlaySettings.ahHeight();
+        float scale = Math.max(0.35f, Math.min(1.0f, w / 230.0f));
+        context.getMatrices().push();
+        context.getMatrices().translate(x, y);
+        context.getMatrices().scale(scale, scale, 1.0f);
+        int virtualWidth = Math.round(w / scale), virtualHeight = Math.round(h / scale);
         var renderer = MinecraftClient.getInstance().textRenderer;
-        context.fill(x, y, x + w, y + h, 0xE90D0B14);
-        context.fill(x, y, x + w, y + 3, 0xFF9B4DFF);
-        context.fill(x + 5, y + 7, x + w - 5, y + 22, 0xFF21162F);
+        context.fill(0, 0, virtualWidth, virtualHeight, 0xE90D0B14);
+        context.fill(0, 0, virtualWidth, 3, 0xFF9B4DFF);
+        context.fill(5, 7, virtualWidth - 5, 22, 0xFF21162F);
         context.drawTextWithShadow(renderer, Text.literal("AH SELL  ·  " + (enabled ? "AKTIV" : "VORSCHAU")),
-                x + 10, y + 11, enabled ? 0xFF55FF88 : 0xFFD6B5FF);
-        if (h > 38) context.drawTextWithShadow(renderer,
-                Text.literal("Item: " + itemName()), x + 10, y + 29, 0xFFFFFFFF);
-        if (h > 50) context.drawTextWithShadow(renderer,
+                10, 11, enabled ? 0xFF55FF88 : 0xFFD6B5FF);
+        if (virtualHeight > 38) context.drawTextWithShadow(renderer,
+                Text.literal("Item: " + itemName()), 10, 29, 0xFFFFFFFF);
+        if (virtualHeight > 50) context.drawTextWithShadow(renderer,
                 Text.literal("Tempo: " + String.format(java.util.Locale.ROOT, "%.1f", sellDelaySeconds()) + " s"),
-                x + 10, y + 41, 0xFFBFA6D8);
-        if (h > 62) context.drawTextWithShadow(renderer,
+                10, 41, 0xFFBFA6D8);
+        if (virtualHeight > 62) context.drawTextWithShadow(renderer,
                 Text.literal(autoPrice ? "Preis: AUTO · Mindestpreis " + minimumSellPrice : "Preis: MANUELL"),
-                x + 10, y + 53, 0xFFFFD855);
-        if (h > 74) context.drawTextWithShadow(renderer,
-                Text.literal("Prüfung: alle " + refreshEverySales + " Verkäufe"), x + 10, y + 65, 0xFFBFA6D8);
+                10, 53, 0xFFFFD855);
+        if (virtualHeight > 74) context.drawTextWithShadow(renderer,
+                Text.literal("Prüfung: alle " + refreshEverySales + " Verkäufe"), 10, 65, 0xFFBFA6D8);
+        context.getMatrices().pop();
     }
-
     private static void resetAutomation() {
         state = 0;
         pendingSellPrice = 0;
