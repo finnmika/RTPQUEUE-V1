@@ -49,9 +49,12 @@ public final class Logic {
                 if (isGreen(s.rgb())) green.append(s.text());
                 else green.append(' ');
             }
-            String lower = all.toString().toLowerCase(Locale.ROOT);
+            // Ignore the seller name so digits in "Finni0512" can never be parsed as a price.
+            String allText = all.toString().replaceAll("(?i)finni0512", "");
+            String greenText = green.toString().replaceAll("(?i)finni0512", "");
+            String lower = allText.toLowerCase(Locale.ROOT);
             if (!(lower.contains("preis") || lower.contains("price") || lower.contains("$") || lower.contains("€"))) continue;
-            Matcher m = NUMBER.matcher(green);
+            Matcher m = NUMBER.matcher(greenText);
             while (m.find()) {
                 long value = parse(m.group(1), m.group(2));
                 if (value > 0) found.add(value);
