@@ -310,12 +310,18 @@ public final class AHSellModule {
             case 7 -> {
                 slotId = findMenuSlotByName(client, "Ganze Seite droppen");
                 if (slotId >= 0) {
-                    clickOrderSlot(client, slotId, 6);
-                    // The last action completes the order pickup; close the GUI immediately.
-                    if (client.currentScreen instanceof HandledScreen<?>) client.player.closeHandledScreen();
-                    orderWaitTicks = 100;
+                    // Let the server process the dropper click before closing the menu.
+                    clickOrderSlot(client, slotId, 8);
                     return;
                 }
+            }
+            case 8 -> {
+                if (client.currentScreen instanceof HandledScreen<?>) {
+                    client.player.closeHandledScreen();
+                }
+                orderStep = 6;
+                orderWaitTicks = 100;
+                return;
             }
         }
         if (orderWaitTicks <= 0) retryOrder(client, "Order-Menüpunkt nicht gefunden (Schritt " + orderStep + ").");
@@ -401,9 +407,9 @@ public final class AHSellModule {
         int x = OverlaySettings.ahX(), y = OverlaySettings.ahY();
         int w = OverlaySettings.ahWidth(), h = OverlaySettings.ahHeight();
         float scale = Math.max(0.35f, Math.min(1.0f, w / 230.0f));
-        context.getMatrices().push();
+        context.getMatrices().pushMatrix();
         context.getMatrices().translate(x, y);
-        context.getMatrices().scale(scale, scale, 1.0f);
+        context.getMatrices().scale(scale, scale);
         int virtualWidth = Math.round(w / scale), virtualHeight = Math.round(h / scale);
         var renderer = MinecraftClient.getInstance().textRenderer;
         context.fill(0, 0, virtualWidth, virtualHeight, 0xE90D0B14);
@@ -421,7 +427,7 @@ public final class AHSellModule {
                 10, 53, 0xFFFFD855);
         if (virtualHeight > 74) context.drawTextWithShadow(renderer,
                 Text.literal("Prüfung: alle " + refreshEverySales + " Verkäufe"), 10, 65, 0xFFBFA6D8);
-        context.getMatrices().pop();
+        context.getMatrices().popMatrix();
     }
     private static void resetAutomation() {
         state = 0;
