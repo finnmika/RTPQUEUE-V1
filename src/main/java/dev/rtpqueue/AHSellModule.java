@@ -122,10 +122,10 @@ public final class AHSellModule {
             if (lowest > 0) {
                 client.player.closeHandledScreen();
                 long nextPrice = Math.max(minimumSellPrice, lowest - 10L);
+                cachedAutoPrice = nextPrice;
+                salesSinceRefresh = 1;
                 client.player.networkHandler.sendChatCommand("ah sell " + nextPrice);
                 price = Long.toString(nextPrice);
-                salesSinceRefresh++;
-                if (salesSinceRefresh >= 5) salesSinceRefresh = 0;
                 lastSent = System.currentTimeMillis();
                 save();
                 client.player.sendMessage(Text.literal("AH Sell: Marktpreis " + lowest + " · Verkaufspreis " + nextPrice + " (mind. " + minimumSellPrice + ") gesendet."), false);
