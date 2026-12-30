@@ -406,7 +406,7 @@ public final class AHSellModule {
         if (!forcePreview && !enabled) return;
         int x = OverlaySettings.ahX(), y = OverlaySettings.ahY();
         int w = OverlaySettings.ahWidth(), h = OverlaySettings.ahHeight();
-        float scale = Math.max(0.35f, Math.min(1.0f, w / 230.0f));
+        float scale = Math.max(0.35f, Math.min(1.0f, Math.min(w / 230.0f, h / 76.0f)));
         context.getMatrices().pushMatrix();
         context.getMatrices().translate(x, y);
         context.getMatrices().scale(scale, scale);
