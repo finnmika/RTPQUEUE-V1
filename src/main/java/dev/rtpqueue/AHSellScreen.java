@@ -87,7 +87,7 @@ public final class AHSellScreen extends Screen {
         context.fill(left+10,top+9,c+142,top+34,0xFF21162F);
         context.drawCenteredTextWithShadow(textRenderer,Text.literal("✦ AH SELL · AUTO MARKET ✦"),c,top+18,0xFFD6B5FF);
         context.drawCenteredTextWithShadow(textRenderer,Text.literal("Unterbietet um 10 $ · Mindestpreis "+AHSellModule.minimumSellPrice()+" $ · Abstand "+String.format(java.util.Locale.ROOT,"%.1f",AHSellModule.sellDelaySeconds())+" s"),c,top+39,0xFFBFA6D8);
-        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Marktprüfung: alle "+AHSellModule.refreshEverySales()+" · noch "+AHSellModule.salesUntilRefresh()"),c,top+panelHeight-17,0xFFFFC56B);
+        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Marktprüfung: alle "+AHSellModule.refreshEverySales()+" · noch "+AHSellModule.salesUntilRefresh()),c,top+panelHeight-17,0xFFFFC56B);
         super.render(context,mouseX,mouseY,delta);
     }
 }
