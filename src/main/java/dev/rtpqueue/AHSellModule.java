@@ -22,6 +22,7 @@ public final class AHSellModule {
     private static Identifier selectedItem;
     private static String price = "1000";
     private static long minimumSellPrice = 1000;
+    private static long cachedAutoPrice = 0;
     private static int salesSinceRefresh = 0;
     private static int mode = 0, min = 1, max = 64;
     private static boolean enabled = false, autoPrice = false;
@@ -84,6 +85,14 @@ public final class AHSellModule {
 
         if (state == 0) {
             if (client.currentScreen instanceof HandledScreen<?>) return;
+            if (cachedAutoPrice > 0 && salesSinceRefresh > 0) {
+                client.player.networkHandler.sendChatCommand("ah sell " + cachedAutoPrice);
+                lastSent = System.currentTimeMillis();
+                salesSinceRefresh++;
+                client.player.sendMessage(Text.literal("AH Sell: Verkauf " + salesSinceRefresh + "/5 für " + cachedAutoPrice + " $."), false);
+                if (salesSinceRefresh >= 5) { cachedAutoPrice = 0; salesSinceRefresh = 0; }
+                return;
+            }
             client.player.networkHandler.sendChatCommand("ah " + selectedItem.getPath());
             state = 1;
             menuWaitTicks = 100;
@@ -163,6 +172,8 @@ public final class AHSellModule {
         state = 0;
         menuWaitTicks = 0;
         scanAttempts = 0;
+        cachedAutoPrice = 0;
+        salesSinceRefresh = 0;
     }
 
     static void setItem(Identifier id) { selectedItem = id; resetAutomation(); save(); }
@@ -170,7 +181,7 @@ public final class AHSellModule {
     static String price() { return price; }
     static void setPrice(String p) { if (p != null && p.matches("[0-9]{0,16}")) price = p; save(); }
     static String minimumSellPrice() { return Long.toString(minimumSellPrice); }
-    static void setMinimumSellPrice(String p) { if (p != null && p.matches("[0-9]{1,16}")) { try { minimumSellPrice = Math.max(1, Long.parseLong(p)); save(); } catch (NumberFormatException ignored) {} } }
+    static void setMinimumSellPrice(String p) { if (p != null && p.matches("[0-9]{1,16}")) { try { minimumSellPrice = Math.max(1, Long.parseLong(p)); cachedAutoPrice = 0; salesSinceRefresh = 0; save(); } catch (NumberFormatException ignored) {} } }
     static int salesUntilRefresh() { return salesSinceRefresh == 0 ? 5 : 5 - salesSinceRefresh; }
     static void toggleFromKey(MinecraftClient client) { toggle(); if (client.player != null) client.player.sendMessage(Text.literal(enabled ? "AH Sell: Verkauf gestartet." : "AH Sell: Verkauf gestoppt."), false); }
     static int mode() { return mode; }
