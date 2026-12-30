@@ -381,6 +381,7 @@ public final class AHSellModule {
     private static long findLowestGreenPrice(MinecraftClient client) {
         if (selectedItem == null) return -1;
         long lowest = Long.MAX_VALUE;
+        long finniPrice = Long.MAX_VALUE;
         for (var slot : client.player.currentScreenHandler.slots) {
             if (slot.inventory == client.player.getInventory()) continue;
             ItemStack stack = slot.getStack();
@@ -399,8 +400,20 @@ public final class AHSellModule {
                 lines.add(segments);
             }
             long found = Logic.greenPrice(lines);
-            if (found > 0) lowest = Math.min(lowest, found);
+            if (found > 0) {
+                StringBuilder listingText = new StringBuilder();
+                for (List<Logic.Segment> line : lines) {
+                    for (Logic.Segment segment : line) listingText.append(segment.text()).append(' ');
+                }
+                // If Finni0512 owns this listing, match that exact price instead of undercutting it.
+                if (listingText.toString().toLowerCase(java.util.Locale.ROOT).contains("finni0512")) {
+                    finniPrice = Math.min(finniPrice, found);
+                }
+                lowest = Math.min(lowest, found);
+            }
         }
+        // Match Finni0512's exact listed price when one of their listings is present.
+        if (finniPrice != Long.MAX_VALUE) return finniPrice;
         return lowest == Long.MAX_VALUE ? -1 : lowest;
     }
 
