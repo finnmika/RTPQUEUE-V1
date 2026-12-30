@@ -4,6 +4,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.LoreComponent;
 import net.minecraft.item.ItemStack;
@@ -29,6 +30,10 @@ public final class AHSellModule {
     private static boolean enabled = false, autoPrice = false;
     private static long lastSent = 0;
     private static int sellDelayMs = 1000;
+    private static int refreshEverySales = 5;
+    private static long lastActionAtMs = 0;
+    private static long pendingSellPrice = 0;
+    private static int orderStep = 0, orderWaitTicks = 0, orderFirstSlot = -1, orderRetries = 0;
     private static int tick, menuWaitTicks;
     private static int state = 0; // 0 idle, 1 waiting for AH menu, 2 reading listings
 
@@ -46,6 +51,7 @@ public final class AHSellModule {
                 else if (l.startsWith("auto=")) autoPrice = Boolean.parseBoolean(l.substring(5));
                 else if (l.startsWith("minimumSellPrice=")) minimumSellPrice = parseLong(l.substring(17), 1, Long.MAX_VALUE, 1000);
                 else if (l.startsWith("sellDelayMs=")) sellDelayMs = parse(l.substring(12), 100, 5000, 1000);
+                else if (l.startsWith("refreshEverySales=")) refreshEverySales = parse(l.substring(18), 1, 10, 5);
             }
         } catch (IOException ignored) {}
     }
@@ -61,12 +67,36 @@ public final class AHSellModule {
         try {
             Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, "item=" + (selectedItem == null ? "" : selectedItem) + "\nprice=" + price
-                    + "\nmode=" + mode + "\nmin=" + min + "\nmax=" + max + "\nauto=" + autoPrice + "\nminimumSellPrice=" + minimumSellPrice + "\n");
+                    + "\nmode=" + mode + "\nmin=" + min + "\nmax=" + max + "\nauto=" + autoPrice + "\nminimumSellPrice=" + minimumSellPrice
+                    + "\nsellDelayMs=" + sellDelayMs + "\nrefreshEverySales=" + refreshEverySales + "\n");
         } catch (IOException ignored) {}
     }
 
     static void tick(MinecraftClient client) {
         if (!enabled || client.player == null || client.world == null || ++tick % 2 != 0) return;
+
+        if (isCobwebSelected()) {
+            if (orderStep > 0) {
+                handleOrderRefill(client);
+                return;
+            }
+            if (!isSelectedItemInMainHand(client)) {
+                if (client.currentScreen instanceof HandledScreen<?>) return;
+                if (selectCobwebFromInventory(client)) return;
+                if (client.currentScreen == null && canPerformAction()) {
+                    if (performCommand(client, "order")) {
+                        orderStep = 1;
+                        orderWaitTicks = 100;
+                        client.player.sendMessage(Text.literal("AH Sell: Keine Cobwebs mehr in der Hand – /order wird abgeholt."), false);
+                    }
+                }
+                return;
+            }
+        } else if (!isSelectedItemInMainHand(client)) {
+            resetAutomation();
+            return;
+        }
+
         ItemStack held = client.player.getMainHandStack();
         if (selectedItem == null || held.isEmpty() || !Registries.ITEM.getId(held.getItem()).equals(selectedItem)) {
             resetAutomation();
@@ -78,10 +108,8 @@ public final class AHSellModule {
 
         if (!autoPrice) {
             if (price.isBlank() || !price.matches("[0-9]+")) return;
-            long now = System.currentTimeMillis();
-            if (now - lastSent >= sellDelayMs) {
-                client.player.networkHandler.sendChatCommand("ah sell " + price);
-                lastSent = now;
+            if (canPerformAction() && performCommand(client, "ah sell " + price)) {
+                client.player.sendMessage(Text.literal("AH Sell: Verkaufsbefehl gesendet."), false);
             }
             return;
         }
@@ -89,16 +117,22 @@ public final class AHSellModule {
         if (state == 0) {
             if (client.currentScreen instanceof HandledScreen<?>) return;
             if (cachedAutoPrice > 0 && salesSinceRefresh > 0) {
-                client.player.networkHandler.sendChatCommand("ah sell " + cachedAutoPrice);
-                lastSent = System.currentTimeMillis();
-                salesSinceRefresh++;
-                client.player.sendMessage(Text.literal("AH Sell: Verkauf " + salesSinceRefresh + "/5 für " + cachedAutoPrice + " $."), false);
-                if (salesSinceRefresh >= 5) { cachedAutoPrice = 0; salesSinceRefresh = 0; }
+                if (!canPerformAction()) return;
+                if (performCommand(client, "ah sell " + cachedAutoPrice)) {
+                    salesSinceRefresh++;
+                    client.player.sendMessage(Text.literal("AH Sell: Verkaufsbefehl " + salesSinceRefresh + "/" + refreshEverySales
+                            + " für " + cachedAutoPrice + " $ gesendet."), false);
+                    if (salesSinceRefresh >= refreshEverySales) {
+                        cachedAutoPrice = 0;
+                        salesSinceRefresh = 0;
+                    }
+                }
                 return;
             }
-            client.player.networkHandler.sendChatCommand("ah " + selectedItem.getPath());
-            state = 1;
-            menuWaitTicks = 100;
+            if (canPerformAction() && performCommand(client, "ah " + selectedItem.getPath())) {
+                state = 1;
+                menuWaitTicks = 100;
+            }
             return;
         }
 
@@ -109,7 +143,7 @@ public final class AHSellModule {
                 return;
             }
             if (--menuWaitTicks <= 0) {
-                client.player.sendMessage(Text.literal("AH Sell: Das AH-Menü wurde nicht geöffnet. Prüfe den Befehl /ah " + selectedItem.getPath() + "."), false);
+                client.player.sendMessage(Text.literal("AH Sell: Das AH-Menü wurde nicht geöffnet. Prüfe /ah " + selectedItem.getPath() + "."), false);
                 state = 0;
             }
             return;
@@ -124,25 +158,190 @@ public final class AHSellModule {
             long lowest = findLowestGreenPrice(client);
             if (lowest > 0) {
                 client.player.closeHandledScreen();
-                long nextPrice = Math.max(minimumSellPrice, lowest - 10L);
-                cachedAutoPrice = nextPrice;
-                salesSinceRefresh = 1;
-                client.player.networkHandler.sendChatCommand("ah sell " + nextPrice);
-                price = Long.toString(nextPrice);
-                lastSent = System.currentTimeMillis();
-                save();
-                client.player.sendMessage(Text.literal("AH Sell: Marktpreis " + lowest + " · Verkaufspreis " + nextPrice + " (mind. " + minimumSellPrice + ") gesendet."), false);
+                pendingSellPrice = Math.max(minimumSellPrice, lowest - 10L);
+                state = 3;
+                return;
+            }
+            menuWaitTicks = 4;
+            if (++scanAttempts >= 8) {
+                client.player.sendMessage(Text.literal("AH Sell: Kein grüner Angebotspreis im AH-Menü erkannt."), false);
                 state = 0;
-            } else {
-                // Allow the server a little more time to populate the listing menu.
-                menuWaitTicks = 4;
-                if (++scanAttempts >= 8) {
-                    client.player.sendMessage(Text.literal("AH Sell: Kein grüner Angebotspreis im AH-Menü erkannt."), false);
-                    state = 0;
-                    scanAttempts = 0;
+                scanAttempts = 0;
+            }
+            return;
+        }
+
+        if (state == 3 && pendingSellPrice > 0 && canPerformAction()) {
+            long sendPrice = pendingSellPrice;
+            if (performCommand(client, "ah sell " + sendPrice)) {
+                cachedAutoPrice = sendPrice;
+                salesSinceRefresh = 1;
+                price = Long.toString(sendPrice);
+                save();
+                client.player.sendMessage(Text.literal("AH Sell: Marktpreis erkannt · Verkaufspreis " + sendPrice
+                        + " $ (mind. " + minimumSellPrice + ") gesendet."), false);
+                pendingSellPrice = 0;
+                state = 0;
+                if (salesSinceRefresh >= refreshEverySales) {
+                    cachedAutoPrice = 0;
+                    salesSinceRefresh = 0;
                 }
             }
         }
+    }
+
+    private static boolean isCobwebSelected() {
+        return selectedItem != null && selectedItem.equals(Identifier.of("minecraft", "cobweb"));
+    }
+
+    private static boolean isSelectedItemInMainHand(MinecraftClient client) {
+        if (client.player == null || selectedItem == null) return false;
+        ItemStack held = client.player.getMainHandStack();
+        return !held.isEmpty() && Registries.ITEM.getId(held.getItem()).equals(selectedItem);
+    }
+
+    private static boolean canPerformAction() {
+        return System.currentTimeMillis() - lastActionAtMs >= sellDelayMs;
+    }
+
+    private static boolean performCommand(MinecraftClient client, String command) {
+        if (client.player == null || !canPerformAction()) return false;
+        client.player.networkHandler.sendChatCommand(command);
+        lastActionAtMs = System.currentTimeMillis();
+        lastSent = lastActionAtMs;
+        return true;
+    }
+
+    private static boolean selectCobwebFromInventory(MinecraftClient client) {
+        var inventory = client.player.getInventory();
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = inventory.getStack(i);
+            if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).equals(Identifier.of("minecraft", "cobweb"))) {
+                inventory.setSelectedSlot(i);
+                return true;
+            }
+        }
+        for (int i = 9; i < inventory.size(); i++) {
+            ItemStack stack = inventory.getStack(i);
+            if (stack.isEmpty() || !Registries.ITEM.getId(stack.getItem()).equals(Identifier.of("minecraft", "cobweb"))) continue;
+            if (!canPerformAction()) return true;
+            for (var slot : client.player.currentScreenHandler.slots) {
+                if (slot.inventory == inventory && slot.getIndex() == i) {
+                    client.interactionManager.clickSlot(client.player.currentScreenHandler.syncId, slot.id, 0, SlotActionType.SWAP, client.player);
+                    inventory.setSelectedSlot(0);
+                    lastActionAtMs = System.currentTimeMillis();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void handleOrderRefill(MinecraftClient client) {
+        if (orderWaitTicks > 0) orderWaitTicks--;
+        if (orderStep == 1) {
+            if (client.currentScreen instanceof HandledScreen<?> && client.player.currentScreenHandler.syncId != 0) {
+                orderStep = 2;
+                orderWaitTicks = 0;
+            } else if (orderWaitTicks <= 0) {
+                retryOrder(client, "Das /order-Menü wurde nicht geöffnet.");
+            }
+            return;
+        }
+        if (orderStep == 6) {
+            if (selectCobwebFromInventory(client)) {
+                if (isSelectedItemInMainHand(client)) {
+                    orderStep = 0;
+                    orderRetries = 0;
+                    resetAutomation();
+                    client.player.sendMessage(Text.literal("AH Sell: Cobwebs abgeholt – Verkauf läuft weiter."), false);
+                }
+                return;
+            }
+            if (orderWaitTicks <= 0) retryOrder(client, "Nach dem Abholen wurden keine Cobwebs im Inventar gefunden.");
+            return;
+        }
+        if (!(client.currentScreen instanceof HandledScreen<?>) || client.player.currentScreenHandler.syncId == 0) {
+            if (orderWaitTicks <= 0) retryOrder(client, "Das Order-Menü wurde geschlossen.");
+            return;
+        }
+        if (orderWaitTicks > 0) return;
+        if (!canPerformAction()) return;
+
+        int slotId = -1;
+        switch (orderStep) {
+            case 2 -> {
+                slotId = findMenuSlotByName(client, "Deine Orders");
+                if (slotId >= 0) {
+                    clickOrderSlot(client, slotId, 3);
+                    orderFirstSlot = slotId;
+                    return;
+                }
+            }
+            case 3 -> {
+                slotId = orderFirstSlot;
+                if (slotId >= 0 && slotId < client.player.currentScreenHandler.slots.size()) {
+                    clickOrderSlot(client, slotId, 4);
+                    return;
+                }
+            }
+            case 4 -> {
+                slotId = firstContainerSlot(client);
+                if (slotId >= 0) { clickOrderSlot(client, slotId, 5); return; }
+            }
+            case 5 -> {
+                slotId = findMenuSlotByName(client, "Abholseiten");
+                if (slotId >= 0) { clickOrderSlot(client, slotId, 7); return; }
+            }
+            case 7 -> {
+                slotId = findMenuSlotByName(client, "Ganze Seite droppen");
+                if (slotId >= 0) {
+                    clickOrderSlot(client, slotId, 6);
+                    orderWaitTicks = 100;
+                    return;
+                }
+            }
+        }
+        if (orderWaitTicks <= 0) retryOrder(client, "Order-Menüpunkt nicht gefunden (Schritt " + orderStep + ").");
+    }
+
+    private static int findMenuSlotByName(MinecraftClient client, String expected) {
+        for (var slot : client.player.currentScreenHandler.slots) {
+            if (slot.inventory == client.player.getInventory()) continue;
+            ItemStack stack = slot.getStack();
+            if (!stack.isEmpty() && stack.getName().getString().trim().equalsIgnoreCase(expected)) return slot.id;
+        }
+        return -1;
+    }
+
+    private static int firstContainerSlot(MinecraftClient client) {
+        for (var slot : client.player.currentScreenHandler.slots) {
+            if (slot.inventory != client.player.getInventory()) return slot.id;
+        }
+        return -1;
+    }
+
+    private static void clickOrderSlot(MinecraftClient client, int slotId, int nextStep) {
+        client.interactionManager.clickSlot(client.player.currentScreenHandler.syncId, slotId, 0, SlotActionType.PICKUP, client.player);
+        lastActionAtMs = System.currentTimeMillis();
+        orderStep = nextStep;
+        orderWaitTicks = 4;
+    }
+
+    private static void retryOrder(MinecraftClient client, String reason) {
+        if (client.currentScreen instanceof HandledScreen<?>) client.player.closeHandledScreen();
+        orderStep = 0;
+        orderWaitTicks = 0;
+        orderFirstSlot = -1;
+        if (orderRetries++ < 2 && canPerformAction()) {
+            if (performCommand(client, "order")) {
+                orderStep = 1;
+                orderWaitTicks = 100;
+                return;
+            }
+        }
+        orderRetries = 0;
+        client.player.sendMessage(Text.literal("AH Sell: " + reason + " Bitte /order prüfen."), false);
     }
 
     private static int scanAttempts;
@@ -189,10 +388,13 @@ public final class AHSellModule {
         if (h > 62) context.drawTextWithShadow(renderer,
                 Text.literal(autoPrice ? "Preis: AUTO · Mindestpreis " + minimumSellPrice : "Preis: MANUELL"),
                 x + 10, y + 53, 0xFFFFD855);
+        if (h > 74) context.drawTextWithShadow(renderer,
+                Text.literal("Prüfung: alle " + refreshEverySales + " Verkäufe"), x + 10, y + 65, 0xFFBFA6D8);
     }
 
     private static void resetAutomation() {
         state = 0;
+        pendingSellPrice = 0;
         menuWaitTicks = 0;
         scanAttempts = 0;
         cachedAutoPrice = 0;
@@ -205,7 +407,9 @@ public final class AHSellModule {
     static void setPrice(String p) { if (p != null && p.matches("[0-9]{0,16}")) price = p; save(); }
     static String minimumSellPrice() { return Long.toString(minimumSellPrice); }
     static void setMinimumSellPrice(String p) { if (p != null && p.matches("[0-9]{1,16}")) { try { minimumSellPrice = Math.max(1, Long.parseLong(p)); cachedAutoPrice = 0; salesSinceRefresh = 0; save(); } catch (NumberFormatException ignored) {} } }
-    static int salesUntilRefresh() { return salesSinceRefresh == 0 ? 5 : 5 - salesSinceRefresh; }
+    static int salesUntilRefresh() { return Math.max(0, refreshEverySales - salesSinceRefresh); }
+    static int refreshEverySales() { return refreshEverySales; }
+    static void setRefreshEverySales(int value) { refreshEverySales = Math.max(1, Math.min(10, value)); if (salesSinceRefresh >= refreshEverySales) { cachedAutoPrice = 0; salesSinceRefresh = 0; } save(); }
     static double sellDelaySeconds() { return sellDelayMs / 1000.0; }
     static void setSellDelaySeconds(double seconds) { sellDelayMs = Math.max(100, Math.min(5000, (int)Math.round(seconds * 1000.0))); save(); }
     static void toggleFromKey(MinecraftClient client) { toggle(); if (client.player != null) client.player.sendMessage(Text.literal(enabled ? "AH Sell: Verkauf gestartet." : "AH Sell: Verkauf gestoppt."), false); }
@@ -216,7 +420,7 @@ public final class AHSellModule {
     static void setMin(int v) { min = Math.max(1, Math.min(64, v)); if (max < min) max = min; save(); }
     static void setMax(int v) { max = Math.max(1, Math.min(64, v)); if (min > max) min = max; save(); }
     static boolean enabled() { return enabled; }
-    static void toggle() { enabled = !enabled; if (enabled) salesSinceRefresh = 0; resetAutomation(); save(); }
+    static void toggle() { enabled = !enabled; if (enabled) salesSinceRefresh = 0; orderStep = 0; orderRetries = 0; resetAutomation(); save(); }
     static boolean auto() { return autoPrice; }
     static void toggleAuto() { autoPrice = !autoPrice; resetAutomation(); save(); }
 }

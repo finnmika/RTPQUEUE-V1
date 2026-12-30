@@ -18,11 +18,11 @@ public final class AHSellScreen extends Screen {
 
     @Override protected void init() {
         int c=width/2;
-        int panelHeight=Math.min(354,Math.max(300,height-12));
+        int panelHeight=Math.min(382,Math.max(330,height-12));
         int top=Math.max(6,(height-panelHeight)/2);
         int left=c-142, w=284;
-        int compact=panelHeight<340?1:0;
-        int gap=compact==1?23:26;
+        int compact=panelHeight<360?1:0;
+        int gap=compact==1?22:24;
         int y=top+54;
         priceField=new TextFieldWidget(textRenderer,left+10,y,w-20,20,Text.literal("Verkaufspreis"));
         priceField.setPlaceholder(Text.literal("Manueller Verkaufspreis"));
@@ -45,9 +45,14 @@ public final class AHSellScreen extends Screen {
             @Override protected void applyValue(){AHSellModule.setMax(1+(int)Math.round(value*63));}
         });
         y+=21;
-        addDrawableChild(new SliderWidget(left+10,y,w-20,18,Text.literal("SELL-TEMPO · "+String.format(java.util.Locale.ROOT,"%.1f",AHSellModule.sellDelaySeconds())+" s"),(AHSellModule.sellDelaySeconds()-0.1)/4.9){
-            @Override protected void updateMessage(){setMessage(Text.literal("SELL-TEMPO · "+String.format(java.util.Locale.ROOT,"%.1f",0.1+value*4.9)+" s"));}
+        addDrawableChild(new SliderWidget(left+10,y,w-20,18,Text.literal("AKTIONSABSTAND · "+String.format(java.util.Locale.ROOT,"%.1f",AHSellModule.sellDelaySeconds())+" s"),(AHSellModule.sellDelaySeconds()-0.1)/4.9){
+            @Override protected void updateMessage(){setMessage(Text.literal("AKTIONSABSTAND · "+String.format(java.util.Locale.ROOT,"%.1f",0.1+value*4.9)+" s"));}
             @Override protected void applyValue(){AHSellModule.setSellDelaySeconds(Math.round((0.1+value*4.9)*10.0)/10.0);}
+        });
+        y+=21;
+        addDrawableChild(new SliderWidget(left+10,y,w-20,18,Text.literal("MARKTPRÜFUNG NACH · "+AHSellModule.refreshEverySales()),(AHSellModule.refreshEverySales()-1)/9.0){
+            @Override protected void updateMessage(){setMessage(Text.literal("MARKTPRÜFUNG NACH · "+(1+(int)Math.round(value*9))+" VERKÄUFEN"));}
+            @Override protected void applyValue(){AHSellModule.setRefreshEverySales(1+(int)Math.round(value*9));}
         });
         y+=gap;
         minimumPriceField=new TextFieldWidget(textRenderer,left+10,y,w-20,20,Text.literal("Mindestpreis"));
@@ -81,8 +86,8 @@ public final class AHSellScreen extends Screen {
         context.fill(left,top,c+152,top+3,0xFF9B4DFF);
         context.fill(left+10,top+9,c+142,top+34,0xFF21162F);
         context.drawCenteredTextWithShadow(textRenderer,Text.literal("✦ AH SELL · AUTO MARKET ✦"),c,top+18,0xFFD6B5FF);
-        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Unterbietet um 10 $ · Mindestpreis "+AHSellModule.minimumSellPrice()+" $ · Tempo "+String.format(java.util.Locale.ROOT,"%.1f",AHSellModule.sellDelaySeconds())+" s"),c,top+39,0xFFBFA6D8);
-        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Nächste Marktprüfung nach "+AHSellModule.salesUntilRefresh()+" Verkäufen"),c,top+panelHeight-17,0xFFFFC56B);
+        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Unterbietet um 10 $ · Mindestpreis "+AHSellModule.minimumSellPrice()+" $ · Abstand "+String.format(java.util.Locale.ROOT,"%.1f",AHSellModule.sellDelaySeconds())+" s"),c,top+39,0xFFBFA6D8);
+        context.drawCenteredTextWithShadow(textRenderer,Text.literal("Marktprüfung: alle "+AHSellModule.refreshEverySales()+" · noch "+AHSellModule.salesUntilRefresh()"),c,top+panelHeight-17,0xFFFFC56B);
         super.render(context,mouseX,mouseY,delta);
     }
 }
