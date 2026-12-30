@@ -1,6 +1,7 @@
 package dev.rtpqueue;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -51,11 +52,12 @@ public final class Logic {
             String lower = all.toString().toLowerCase(Locale.ROOT);
             if (!(lower.contains("preis") || lower.contains("price") || lower.contains("$") || lower.contains("€"))) continue;
             Matcher m = NUMBER.matcher(green);
-            while (m.find()) found.add(parse(m.group(1), m.group(2)));
+            while (m.find()) {
+                long value = parse(m.group(1), m.group(2));
+                if (value > 0) found.add(value);
+            }
         }
-        if (found.size() != 1) return -1;
-        long value = found.iterator().next();
-        return value > 0 ? value : -1;
+        return found.stream().mapToLong(Long::longValue).min().orElse(-1);
     }
 
     private static long parse(String number, String suffix) {
