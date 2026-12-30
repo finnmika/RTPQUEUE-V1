@@ -308,7 +308,7 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     static void drawPlayerList(DrawContext context, int x, int y, int width, int height) {
         var renderer = MinecraftClient.getInstance().textRenderer;
-        float scale = Math.max(0.35f, Math.min(1.0f, width / 210.0f));
+        float scale = Math.max(0.35f, Math.min(1.0f, Math.min(width / 210.0f, height / 140.0f)));
         context.getMatrices().pushMatrix();
         context.getMatrices().translate(x, y);
         context.getMatrices().scale(scale, scale);
