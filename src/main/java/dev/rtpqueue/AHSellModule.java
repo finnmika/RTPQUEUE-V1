@@ -205,7 +205,8 @@ public final class AHSellModule {
     static void setPrice(String p) { if (p != null && p.matches("[0-9]{0,16}")) price = p; save(); }
     static String minimumSellPrice() { return Long.toString(minimumSellPrice); }
     static void setMinimumSellPrice(String p) { if (p != null && p.matches("[0-9]{1,16}")) { try { minimumSellPrice = Math.max(1, Long.parseLong(p)); cachedAutoPrice = 0; salesSinceRefresh = 0; save(); } catch (NumberFormatException ignored) {} } }
-    static int salesUntilRefresh() { return salesSinceRefresh == 0 ? 5 : 5 - salesSinceRefresh; }\n    static double sellDelaySeconds() { return sellDelayMs / 1000.0; }\n    static void setSellDelaySeconds(double seconds) { sellDelayMs = Math.max(100, Math.min(5000, (int)Math.round(seconds * 1000.0))); save(); }
+    static int salesUntilRefresh() { return salesSinceRefresh == 0 ? 5 : 5 - salesSinceRefresh; }
+    static double sellDelaySeconds() { return sellDelayMs / 1000.0; }\n    static void setSellDelaySeconds(double seconds) { sellDelayMs = Math.max(100, Math.min(5000, (int)Math.round(seconds * 1000.0))); save(); }
     static void toggleFromKey(MinecraftClient client) { toggle(); if (client.player != null) client.player.sendMessage(Text.literal(enabled ? "AH Sell: Verkauf gestartet." : "AH Sell: Verkauf gestoppt."), false); }
     static int mode() { return mode; }
     static void cycleMode() { mode = (mode + 1) % 3; save(); }
