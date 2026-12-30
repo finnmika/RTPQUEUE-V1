@@ -3,6 +3,7 @@ package dev.rtpqueue;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.LoreComponent;
 import net.minecraft.item.ItemStack;
@@ -27,6 +28,7 @@ public final class AHSellModule {
     private static int mode = 0, min = 1, max = 64;
     private static boolean enabled = false, autoPrice = false;
     private static long lastSent = 0;
+    private static int sellDelayMs = 1000;
     private static int tick, menuWaitTicks;
     private static int state = 0; // 0 idle, 1 waiting for AH menu, 2 reading listings
 
@@ -43,6 +45,7 @@ public final class AHSellModule {
                 else if (l.startsWith("max=")) max = parse(l.substring(4), 1, 64, 64);
                 else if (l.startsWith("auto=")) autoPrice = Boolean.parseBoolean(l.substring(5));
                 else if (l.startsWith("minimumSellPrice=")) minimumSellPrice = parseLong(l.substring(17), 1, Long.MAX_VALUE, 1000);
+                else if (l.startsWith("sellDelayMs=")) sellDelayMs = parse(l.substring(12), 100, 5000, 1000);
             }
         } catch (IOException ignored) {}
     }
@@ -63,7 +66,7 @@ public final class AHSellModule {
     }
 
     static void tick(MinecraftClient client) {
-        if (!enabled || client.player == null || client.world == null || ++tick % 5 != 0) return;
+        if (!enabled || client.player == null || client.world == null || ++tick % 2 != 0) return;
         ItemStack held = client.player.getMainHandStack();
         if (selectedItem == null || held.isEmpty() || !Registries.ITEM.getId(held.getItem()).equals(selectedItem)) {
             resetAutomation();
@@ -76,7 +79,7 @@ public final class AHSellModule {
         if (!autoPrice) {
             if (price.isBlank() || !price.matches("[0-9]+")) return;
             long now = System.currentTimeMillis();
-            if (now - lastSent >= 2500) {
+            if (now - lastSent >= sellDelayMs) {
                 client.player.networkHandler.sendChatCommand("ah sell " + price);
                 lastSent = now;
             }
@@ -168,6 +171,26 @@ public final class AHSellModule {
         return lowest == Long.MAX_VALUE ? -1 : lowest;
     }
 
+    static void renderOverlay(DrawContext context, boolean forcePreview) {
+        if (!forcePreview && !enabled) return;
+        int x = OverlaySettings.ahX(), y = OverlaySettings.ahY();
+        int w = OverlaySettings.ahWidth(), h = OverlaySettings.ahHeight();
+        var renderer = MinecraftClient.getInstance().textRenderer;
+        context.fill(x, y, x + w, y + h, 0xE90D0B14);
+        context.fill(x, y, x + w, y + 3, 0xFF9B4DFF);
+        context.fill(x + 5, y + 7, x + w - 5, y + 22, 0xFF21162F);
+        context.drawTextWithShadow(renderer, Text.literal("AH SELL  ·  " + (enabled ? "AKTIV" : "VORSCHAU")),
+                x + 10, y + 11, enabled ? 0xFF55FF88 : 0xFFD6B5FF);
+        if (h > 38) context.drawTextWithShadow(renderer,
+                Text.literal("Item: " + itemName()), x + 10, y + 29, 0xFFFFFFFF);
+        if (h > 50) context.drawTextWithShadow(renderer,
+                Text.literal("Tempo: " + String.format(java.util.Locale.ROOT, "%.1f", sellDelaySeconds()) + " s"),
+                x + 10, y + 41, 0xFFBFA6D8);
+        if (h > 62) context.drawTextWithShadow(renderer,
+                Text.literal(autoPrice ? "Preis: AUTO · Mindestpreis " + minimumSellPrice : "Preis: MANUELL"),
+                x + 10, y + 53, 0xFFFFD855);
+    }
+
     private static void resetAutomation() {
         state = 0;
         menuWaitTicks = 0;
@@ -182,7 +205,7 @@ public final class AHSellModule {
     static void setPrice(String p) { if (p != null && p.matches("[0-9]{0,16}")) price = p; save(); }
     static String minimumSellPrice() { return Long.toString(minimumSellPrice); }
     static void setMinimumSellPrice(String p) { if (p != null && p.matches("[0-9]{1,16}")) { try { minimumSellPrice = Math.max(1, Long.parseLong(p)); cachedAutoPrice = 0; salesSinceRefresh = 0; save(); } catch (NumberFormatException ignored) {} } }
-    static int salesUntilRefresh() { return salesSinceRefresh == 0 ? 5 : 5 - salesSinceRefresh; }
+    static int salesUntilRefresh() { return salesSinceRefresh == 0 ? 5 : 5 - salesSinceRefresh; }\n    static double sellDelaySeconds() { return sellDelayMs / 1000.0; }\n    static void setSellDelaySeconds(double seconds) { sellDelayMs = Math.max(100, Math.min(5000, (int)Math.round(seconds * 1000.0))); save(); }
     static void toggleFromKey(MinecraftClient client) { toggle(); if (client.player != null) client.player.sendMessage(Text.literal(enabled ? "AH Sell: Verkauf gestartet." : "AH Sell: Verkauf gestoppt."), false); }
     static int mode() { return mode; }
     static void cycleMode() { mode = (mode + 1) % 3; save(); }

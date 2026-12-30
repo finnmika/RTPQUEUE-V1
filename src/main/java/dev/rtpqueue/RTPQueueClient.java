@@ -45,12 +45,11 @@ public final class RTPQueueClient implements ClientModInitializer {
     private static boolean running, waitingForInventory, inventoryWasOpened, queueMenuClicked, awaitingOpponentUnavailable, restartQueued;
     private static String currentOpponent = "";
     private static int waitTicks;
-    private static int overlayOffsetX = 14, overlayOffsetY = 12;
-    private static float overlayScale = 1.0f;
 
     @Override
     public void onInitializeClient() {
         loadItemSettings();
+        OverlaySettings.load();
         AHSellModule.load();
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.rtpqueue.toggle",
                 InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, KeyBinding.Category.MISC));
@@ -231,9 +230,8 @@ public final class RTPQueueClient implements ClientModInitializer {
             return;
         }
         if (!running || !currentOpponent.isEmpty()) return;
-        Matcher opponentMatcher = OPPONENT_MESSAGE.matcher(plainMessage);
-        if (!opponentMatcher.find()) return;
-        String name = opponentMatcher.group(1);
+        String name = extractOpponentName(message);
+        if (name == null) return;
         final String detectedName = name;
         recordScannedName(detectedName);
         if (isBlacklisted(detectedName)) {
@@ -299,48 +297,72 @@ public final class RTPQueueClient implements ClientModInitializer {
 
     private static void renderOverlay(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || scannedNames.isEmpty()) return;
-        // Keep the list in the upper-left corner so it is always easy to spot.
-        int x = 8 + overlayOffsetX;
-        int y = 8 + overlayOffsetY;
-        drawPlayerList(context, x, y);
+        if (client.player == null) return;
+        if (running || !scannedNames.isEmpty()) {
+            drawPlayerList(context, OverlaySettings.rtpX(), OverlaySettings.rtpY(),
+                    OverlaySettings.rtpWidth(), OverlaySettings.rtpHeight());
+        }
+        AHSellModule.renderOverlay(context, false);
     }
 
-    static void drawPlayerList(DrawContext context, int x, int y) {
-        var matrices = context.getMatrices();
-        matrices.pushMatrix();
-        matrices.translate((float) x, (float) y);
-        matrices.scale(overlayScale, overlayScale);
+    static void drawPlayerList(DrawContext context, int x, int y, int width, int height) {
         var renderer = MinecraftClient.getInstance().textRenderer;
-        List<String> rows = new ArrayList<>();
-        rows.add("RTPQueue - " + scannedNames.size() + " Spieler");
-        if (scannedNames.isEmpty()) rows.add("Noch keine Spieler gescannt");
-        else for (String name : scannedNames) {
-            String key = nameKey(name);
+        context.fill(x, y, x + width, y + height, 0xD90D0B14);
+        context.fill(x, y, x + width, y + 3, 0xFF9B4DFF);
+        context.fill(x + 5, y + 7, x + width - 5, y + 22, 0xFF21162F);
+        context.drawTextWithShadow(renderer, Text.literal("RTPQUEUE  ·  " + scannedNames.size() + " SPIELER"),
+                x + 10, y + 11, 0xFFD6B5FF);
+        int visibleRows = Math.max(0, (height - 31) / 12);
+        if (scannedNames.isEmpty()) {
+            if (visibleRows > 0) context.drawTextWithShadow(renderer,
+                    Text.literal(running ? "Warte auf Gegner..." : "Noch keine Spieler gescannt"),
+                    x + 10, y + 29, 0xFFBFA6D8);
+            return;
+        }
+        for (int i = 0; i < Math.min(visibleRows, scannedNames.size()); i++) {
+            String playerName = scannedNames.get(i);
+            String key = nameKey(playerName);
             int count = scannedNameCounts.getOrDefault(key, 1);
-            rows.add(name + (count > 1 ? " x" + count : ""));
+            Boolean result = scannedNameResults.get(key);
+            String label = playerName + (count > 1 ? " x" + count : "");
+            int maxTextWidth = Math.max(0, width - 40);
+            if (renderer.getWidth(label) > maxTextWidth) label = renderer.trimToWidth(label, maxTextWidth);
+            int rowY = y + 29 + i * 12;
+            context.drawTextWithShadow(renderer, Text.literal(label), x + 10, rowY, 0xFFFFFFFF);
+            int color = result == null ? 0xFFFFD855 : result ? 0xFF55FF88 : 0xFFFF5566;
+            String marker = result == null ? " ..." : result ? " ✓" : " ✕";
+            context.drawTextWithShadow(renderer, Text.literal(marker), x + width - 24, rowY, color);
         }
-        int maxWidth = 0;
-        for (String row : rows) maxWidth = Math.max(maxWidth, renderer.getWidth(row) + 24);
-        int panelHeight = 5 + rows.size() * 11;
-        context.fill(0, 0, maxWidth + 12, panelHeight, 0xB8000000);
-        context.drawTextWithShadow(renderer, Text.literal(rows.get(0)), 6, 3, 0xFFFF55);
-        for (int i = 1; i < rows.size(); i++) {
-            if (scannedNames.isEmpty()) {
-                context.drawTextWithShadow(renderer, Text.literal(rows.get(i)), 6, 3 + i * 11, 0xAAAAAA);
-            } else {
-                String playerName = scannedNames.get(i - 1);
-                String key = nameKey(playerName);
-                int count = scannedNameCounts.getOrDefault(key, 1);
-                Boolean result = scannedNameResults.get(key);
-                String label = playerName + (count > 1 ? " x" + count : "");
-                context.drawTextWithShadow(renderer, Text.literal(label), 6, 3 + i * 11, 0xFFFFFF);
-                int color = result == null ? 0xFFFF55 : result ? 0x55FF55 : 0xFF5555;
-                String marker = result == null ? " ..." : result ? " ✓" : " ✕";
-                context.drawTextWithShadow(renderer, Text.literal(marker), 8 + renderer.getWidth(label), 3 + i * 11, color);
-            }
-        }
-        matrices.popMatrix();
+    }
+
+    private static String extractOpponentName(Text message) {
+        String plain = message.getString();
+        Matcher marker = Pattern.compile("(?i)GEGNER\\s+GEFUNDEN\\s*:").matcher(plain);
+        if (!marker.find()) return null;
+        final int markerEnd = marker.end();
+        final int[] offset = {0};
+        final String[] yellowName = {null};
+        message.visit((Style style, String part) -> {
+            int start = offset[0];
+            int end = start + part.length();
+            offset[0] = end;
+            if (yellowName[0] != null || end <= markerEnd) return java.util.Optional.empty();
+            int from = Math.max(0, markerEnd - start);
+            String candidate = part.substring(from);
+            int rgb = style.getColor() == null ? -1 : style.getColor().getRgb();
+            int red = (rgb >> 16) & 255, green = (rgb >> 8) & 255, blue = rgb & 255;
+            boolean yellow = rgb == 0xFFFF55 || (red > 180 && green > 150 && blue < 150 && red >= green);
+            if (yellow) yellowName[0] = firstPlayerName(candidate);
+            return java.util.Optional.empty();
+        }, Style.EMPTY);
+        if (yellowName[0] != null) return yellowName[0];
+        return firstPlayerName(plain.substring(markerEnd));
+    }
+
+    private static String firstPlayerName(String text) {
+        if (text == null) return null;
+        Matcher name = Pattern.compile("^\\s*[:>»\\-]*\\s*(\\.?[A-Za-z0-9_]{3,16})(?![A-Za-z0-9_])").matcher(text);
+        return name.find() ? name.group(1) : null;
     }
 
     private static String nameKey(String name) {
@@ -361,17 +383,19 @@ public final class RTPQueueClient implements ClientModInitializer {
         scannedNameResults.put(key, Boolean.TRUE.equals(previous) || found);
     }
 
-    static int overlayX() { return overlayOffsetX; }
-    static int overlayY() { return overlayOffsetY; }
-    static float overlayScale() { return overlayScale; }
-    static void setOverlayPosition(int x, int y) {
-        overlayOffsetX = x;
-        overlayOffsetY = y;
-    }
+    static int overlayX() { return OverlaySettings.rtpX(); }
+    static int overlayY() { return OverlaySettings.rtpY(); }
+    static float overlayScale() { return OverlaySettings.rtpWidth() / 210.0f; }
+    static int overlayWidth() { return OverlaySettings.rtpWidth(); }
+    static int overlayHeight() { return OverlaySettings.rtpHeight(); }
+    static void setOverlayPosition(int x, int y) { OverlaySettings.setRtpPosition(x, y); }
+    static void setOverlaySize(int width, int height) { OverlaySettings.setRtpSize(width, height); }
     static void changeOverlayScale(float amount) {
-        overlayScale = Math.max(0.5f, Math.min(2.5f, overlayScale + amount));
+        float factor = Math.max(0.5f, Math.min(2.5f, overlayScale() + amount));
+        OverlaySettings.setRtpSize(Math.round(210 * factor), Math.round(140 * factor));
     }
-    static void resetOverlayScale() { overlayScale = 1.0f; }
+    static void resetOverlayScale() { OverlaySettings.setRtpSize(210, 140); }
+    static void resetOverlay() { OverlaySettings.resetRtp(); }
 
     static void startFromMenu() { start(MinecraftClient.getInstance()); }
     static void stopFromMenu() { stop(MinecraftClient.getInstance(), "Scan manuell gestoppt."); }
